@@ -1,0 +1,2702 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>生物製藥全緩衝液與配方配製計算機 | Biopharma Multi-Buffer & Formulation Calculator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- ExcelJS for styled .xlsx export with merges, borders & formulas -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+  <!-- Google Fonts: Inter, JetBrains Mono & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#4f46e5',
+              600: '#4338ca',
+              700: '#3730a3',
+              800: '#312e81',
+              900: '#1e1b4b',
+            },
+            bio: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-brand-100 selection:text-brand-900">
+
+  <!-- Toast Notification Banner (No alert() used) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-bio-500 flex items-center justify-center shadow-inner shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">生物製藥全緩衝液與配方配製計算機</h1>
+            <span class="px-2 py-0.5 text-[11px] font-mono font-semibold bg-bio-500/20 text-bio-100 border border-bio-500/40 rounded-full">10 Buffers · 13 Excipients</span>
+          </div>
+          <p class="text-xs text-slate-400">整合 17 筆實驗擬合模型 (His/HCl & His-Acetate) 與完整緩衝液/賦形劑主資料庫</p>
+        </div>
+      </div>
+
+      <!-- Top View & Mode Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Main View Switcher -->
+        <div class="bg-slate-800 p-1 rounded-xl border border-slate-700 flex text-xs font-medium">
+          <button id="nav-calc" onclick="switchMainView('calc')" class="px-3 py-1.5 rounded-lg bg-slate-700 text-white shadow transition-all">
+            配方計算機
+          </button>
+          <button id="nav-cal" onclick="switchMainView('cal')" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+            <span>實測數據校正</span>
+            <span id="cal-active-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          </button>
+          <button id="nav-db" onclick="switchMainView('db')" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition-all">
+            參數資料庫 & 驗證
+          </button>
+        </div>
+
+        <!-- Calc Mode Switcher (Visible in Calc View) -->
+        <div id="mode-switcher-group" class="bg-slate-800 p-1 rounded-xl border border-slate-700 flex text-xs font-medium">
+          <button id="btn-mode-target" onclick="setCalcMode('target')" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white shadow transition-all">
+            模式 A：目標 pH 反推秤重
+          </button>
+          <button id="btn-mode-actual" onclick="setCalcMode('actual')" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition-all">
+            模式 B：實秤重正推 pH
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================================================================= -->
+  <!-- VIEW 1: CALCULATOR WORKSPACE                                            -->
+  <!-- ======================================================================= -->
+  <main id="view-calc" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN: Buffer & Excipient Builder (5 cols) -->
+      <section class="lg:col-span-5 space-y-5">
+
+        <!-- Card 1: Buffer System Selection & Core Parameters -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-brand-600"></span>
+              <h2 class="text-sm font-bold text-slate-800">1. 緩衝系統與配製條件 (Buffer System)</h2>
+            </div>
+            <!-- Stock Multiplier -->
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="applyStockFactor(1)" id="btn-stock-1" class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md bg-brand-600 text-white transition">1×</button>
+              <button type="button" onclick="applyStockFactor(5)" id="btn-stock-5" class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md bg-slate-200 text-slate-700 hover:bg-slate-300 transition">5×</button>
+              <button type="button" onclick="applyStockFactor(10)" id="btn-stock-10" class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md bg-slate-200 text-slate-700 hover:bg-slate-300 transition">10×</button>
+            </div>
+          </div>
+
+          <div class="p-5 space-y-4">
+            <!-- Buffer System Dropdown + Quick Pills -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="select-buffer" class="text-xs font-semibold text-slate-700">選擇緩衝系統 (10 Systems)</label>
+                <span id="engine-pill" class="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-indigo-100 text-indigo-800">17 筆實驗擬合模型</span>
+              </div>
+              <select id="select-buffer" onchange="onBufferChange(this.value)"
+                class="w-full text-sm font-semibold text-slate-800 bg-white px-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 outline-none cursor-pointer">
+                <!-- Populated dynamically -->
+              </select>
+
+              <!-- Quick Select Buttons for Most Common Buffers -->
+              <div class="flex flex-wrap gap-1.5 mt-2">
+                <button type="button" onclick="onBufferChange('His/HCl')" class="px-2 py-1 text-[11px] font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition">His/HCl</button>
+                <button type="button" onclick="onBufferChange('L-Histidine acetate')" class="px-2 py-1 text-[11px] font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition">His-Acetate</button>
+                <button type="button" onclick="onBufferChange('Sodium acetate')" class="px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Na-Acetate</button>
+                <button type="button" onclick="onBufferChange('Citrate/Na')" class="px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Citrate/Na</button>
+                <button type="button" onclick="onBufferChange('Sodium phosphate')" class="px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Na-Phosphate</button>
+                <button type="button" onclick="onBufferChange('Tris/HCl')" class="px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Tris/HCl</button>
+              </div>
+
+              <!-- Acid / Base Pair Chemical Info Box -->
+              <div id="buffer-chem-summary" class="mt-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 grid grid-cols-2 gap-2 font-mono">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <!-- Volume, Concentration & Temperature -->
+            <div class="grid grid-cols-3 gap-2.5">
+              <div>
+                <label for="input-vol" class="block text-[11px] font-semibold text-slate-700 mb-1">配製體積 (L)</label>
+                <input type="number" id="input-vol" step="0.05" min="0.005" value="1.0" oninput="recalculate()"
+                  class="w-full font-mono text-sm px-2.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none" />
+              </div>
+
+              <div>
+                <label for="input-buf-conc" class="block text-[11px] font-semibold text-slate-700 mb-1">緩衝濃度 (mM)</label>
+                <input type="number" id="input-buf-conc" step="1" min="1" value="20" oninput="recalculate()"
+                  class="w-full font-mono text-sm px-2.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none" />
+              </div>
+
+              <div>
+                <label for="input-temp" class="block text-[11px] font-semibold text-slate-700 mb-1">配製溫度 (°C)</label>
+                <input type="number" id="input-temp" step="0.5" min="2" max="45" value="21.0" oninput="recalculate()"
+                  class="w-full font-mono text-sm px-2.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none" />
+              </div>
+            </div>
+
+            <!-- Quick presets for Vol & Temp -->
+            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+              <div class="flex items-center gap-1">
+                <span>體積:</span>
+                <button type="button" onclick="setQuickVol(0.1)" class="px-1.5 py-0.5 font-mono bg-slate-100 hover:bg-slate-200 rounded">0.1L</button>
+                <button type="button" onclick="setQuickVol(0.25)" class="px-1.5 py-0.5 font-mono bg-slate-100 hover:bg-slate-200 rounded">0.25L</button>
+                <button type="button" onclick="setQuickVol(1.0)" class="px-1.5 py-0.5 font-mono bg-slate-100 hover:bg-slate-200 rounded">1L</button>
+                <button type="button" onclick="setQuickVol(2.0)" class="px-1.5 py-0.5 font-mono bg-slate-100 hover:bg-slate-200 rounded">2L</button>
+              </div>
+              <div class="flex items-center gap-1">
+                <span>溫度:</span>
+                <button type="button" onclick="setQuickTemp(21.0)" class="px-1.5 py-0.5 font-mono bg-indigo-100 text-indigo-800 font-semibold hover:bg-indigo-200 rounded">21°C (校正基準)</button>
+                <button type="button" onclick="setQuickTemp(25.0)" class="px-1.5 py-0.5 font-mono bg-slate-100 hover:bg-slate-200 rounded">25°C</button>
+              </div>
+            </div>
+
+            <!-- MODE A INPUT: Target pH -->
+            <div id="panel-mode-target" class="pt-2 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-1">
+                <label for="input-target-ph" class="text-xs font-semibold text-slate-700">目標配製 pH (Target Prep. pH)</label>
+                <span id="lbl-optimal-range" class="text-[11px] font-mono text-brand-700 font-semibold">建議區間: pH 5.0 – 7.0</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <input type="range" id="slider-target-ph" min="3.0" max="11.5" step="0.01" value="6.00"
+                  oninput="syncPhFromSlider(this.value)"
+                  class="flex-1 accent-brand-600 cursor-pointer" />
+                <input type="number" id="input-target-ph" min="2.0" max="13.0" step="0.01" value="6.00"
+                  oninput="syncPhFromInput(this.value)"
+                  class="w-24 font-mono text-base font-bold text-center px-2.5 py-1.5 rounded-xl border-2 border-brand-500 bg-brand-50/40 text-brand-900 focus:outline-none" />
+              </div>
+            </div>
+
+            <!-- MODE B INPUT: Actual Weighed Grams -->
+            <div id="panel-mode-actual" class="hidden pt-2 border-t border-slate-100 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+                  實秤重正推模式 (Actual Weights)
+                </span>
+                <button type="button" onclick="copyTheoreticalToActual()" class="text-xs text-brand-600 hover:text-brand-800 font-medium underline">
+                  帶入模式 A 理論秤重
+                </button>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label id="lbl-actual-acid" for="input-actual-acid" class="block text-[11px] font-semibold text-slate-700 mb-1">實秤 Acid 重量 (g)</label>
+                  <input type="number" id="input-actual-acid" step="0.001" min="0" value="2.160" oninput="recalculate()"
+                    class="w-full font-mono text-sm px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/30 focus:ring-2 focus:ring-amber-500 outline-none" />
+                </div>
+                <div>
+                  <label id="lbl-actual-base" for="input-actual-base" class="block text-[11px] font-semibold text-slate-700 mb-1">實秤 Base 重量 (g)</label>
+                  <input type="number" id="input-actual-base" step="0.001" min="0" value="1.520" oninput="recalculate()"
+                    class="w-full font-mono text-sm px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/30 focus:ring-2 focus:ring-amber-500 outline-none" />
+                </div>
+              </div>
+              <div>
+                <label for="input-ref-target-ph" class="block text-[11px] text-slate-500 mb-1">目標 pH 基準 (選填，用於計算偏差 ΔpH)</label>
+                <input type="number" id="input-ref-target-ph" step="0.01" value="6.00" oninput="recalculate()"
+                  class="w-32 font-mono text-xs px-2.5 py-1.5 rounded-lg border border-slate-300" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 2: Dynamic Excipient Builder (All 13 Excipients from Table) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-bio-600"></span>
+              <h2 class="text-sm font-bold text-slate-800">2. 賦形劑與界面活性劑組合 (13 Excipients)</h2>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="addEquimolarArgGlu()" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-semibold transition">
+                + 一鍵加入等莫耳 Arg / Glu
+              </button>
+              <button type="button" onclick="clearAllExcipients()" class="text-[11px] text-slate-500 hover:text-rose-600 font-medium transition">
+                清空
+              </button>
+            </div>
+          </div>
+
+          <div class="p-5 space-y-3">
+            <!-- Dynamic Excipient Rows Container -->
+            <div id="excipient-rows-container" class="space-y-2.5">
+              <!-- Populated dynamically -->
+            </div>
+
+            <!-- Add Excipient Button -->
+            <div class="pt-1 flex items-center justify-between">
+              <button type="button" id="btn-add-excipient" onclick="addExcipientRow()"
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-slate-300 hover:border-brand-500 hover:bg-brand-50/40 text-xs font-semibold text-slate-700 hover:text-brand-700 transition w-full justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                新增賦形劑欄位 (最多 6 項 · 支援 mM 與 % w/v)
+              </button>
+            </div>
+
+            <div class="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-200/70 leading-relaxed">
+              💡 <b>單位說明</b>：一般賦形劑以 <span class="font-mono font-semibold text-slate-700">mM</span> 輸入；<span class="font-mono font-semibold text-slate-700">Polysorbate 20 / 80</span> 依表格規格以 <span class="font-mono font-semibold text-slate-700">% w/v</span>（<span class="font-mono">1% = 10 mg/mL</span>）輸入，並自動換算重量 (g) 與移液體積 (mL)。
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- RIGHT COLUMN: Recipe Output, Diagnostics & Quick Validation (7 cols) -->
+      <section class="lg:col-span-7 space-y-5">
+
+        <!-- KPI Summary Cards (5 Cards including Conductivity Reference) -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider" id="kpi-ph-label">目標配製 pH</div>
+            <div class="text-xl sm:text-2xl font-mono font-bold text-brand-700 mt-1 tabular-nums" id="kpi-ph-val">6.00</div>
+            <div class="text-[10px] font-mono text-slate-400 mt-0.5 truncate" id="kpi-ph-sub">Base/Acid = 0.88</div>
+          </div>
+
+          <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">表觀 pK<sub>a,app</sub></div>
+            <div class="text-xl sm:text-2xl font-mono font-bold text-bio-700 mt-1 tabular-nums" id="kpi-pka-val">6.054</div>
+            <div class="text-[10px] font-mono text-slate-500 mt-0.5 truncate" id="kpi-pka-sub">pK<sub>a0</sub>(21°C) = 6.000</div>
+          </div>
+
+          <div class="bg-white p-3 rounded-2xl border border-emerald-200 bg-emerald-50/20 shadow-sm">
+            <div class="text-[10px] font-semibold text-emerald-700 uppercase tracking-wider">預估電導度 Cond.</div>
+            <div class="text-xl sm:text-2xl font-mono font-bold text-emerald-700 mt-1 tabular-nums" id="kpi-cond-val">1.05 <span class="text-xs font-normal text-emerald-600">mS/cm</span></div>
+            <div class="text-[10px] font-mono text-emerald-600/80 mt-0.5 truncate" id="kpi-cond-sub">21.0°C 參考值</div>
+          </div>
+
+          <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">總離子強度 I</div>
+            <div class="text-xl sm:text-2xl font-mono font-bold text-slate-800 mt-1 tabular-nums" id="kpi-is-val">10.6 <span class="text-xs font-normal text-slate-500">mM</span></div>
+            <div class="text-[10px] font-mono text-slate-500 mt-0.5 truncate" id="kpi-is-sub">γ₁ = 0.892</div>
+          </div>
+
+          <div class="col-span-2 sm:col-span-1 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">估算滲透壓</div>
+            <div class="text-xl sm:text-2xl font-mono font-bold text-slate-800 mt-1 tabular-nums" id="kpi-osm-val">31 <span class="text-xs font-normal text-slate-500">mOsm</span></div>
+            <div class="text-[10px] font-mono mt-0.5 truncate" id="kpi-osm-tag">低張 (Hypotonic)</div>
+          </div>
+        </div>
+
+        <!-- Dynamic Alert Banner -->
+        <div id="alert-box" class="hidden rounded-2xl p-3.5 border text-xs flex items-start gap-2.5"></div>
+
+        <!-- Main Weighing & Preparation Recipe Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-bold text-slate-800">配製秤重處方表 (Weighing Recipe)</h2>
+                <span id="badge-system" class="px-2 py-0.5 text-[11px] font-mono font-semibold bg-brand-100 text-brand-800 rounded-md">His/HCl</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5" id="recipe-subtitle">配製總體積：1.00 L · 最終以 WFI 定容至刻度線</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="addCurrentToBatch()" class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition">
+                + 加入批次 (<span id="batch-count-badge">0</span>)
+              </button>
+              <button type="button" onclick="exportSOPExcel(false)" class="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-xs transition">
+                匯出 SOP Excel (.xlsx)
+              </button>
+              <button type="button" onclick="copyRecipeTSV()" class="px-2.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold transition">
+                複製 TSV
+              </button>
+            </div>
+          </div>
+
+          <!-- Batch Queue Banner (Shown when >= 1 recipe added) -->
+          <div id="batch-queue-panel" class="hidden px-5 py-2.5 bg-emerald-50/70 border-b border-emerald-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div id="batch-pills-container" class="flex flex-wrap items-center gap-1.5"></div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" onclick="exportSOPExcel(true)" class="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition">
+                下載批次 Excel (<span id="batch-btn-count">0</span> 組)
+              </button>
+              <button type="button" onclick="clearBatchQueue()" class="text-[11px] text-slate-500 hover:text-rose-600 underline">清空</button>
+            </div>
+          </div>
+
+          <!-- Recipe Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100/80 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+                  <th class="py-2.5 px-4">組分與化學名稱 (Component)</th>
+                  <th class="py-2.5 px-2.5 text-right">MW</th>
+                  <th class="py-2.5 px-2.5 text-right">目標濃度</th>
+                  <th class="py-2.5 px-2.5 text-right">理論秤重 (g)</th>
+                  <th class="py-2.5 px-3 text-right bg-brand-50/50 text-brand-900">建議實秤 / 移液</th>
+                  <th class="py-2.5 px-3 text-right">滲透壓貢獻</th>
+                </tr>
+              </thead>
+              <tbody id="recipe-tbody" class="divide-y divide-slate-100 text-xs font-mono">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Model Diagnostics Footer -->
+          <div class="p-4 bg-slate-50 border-t border-slate-200 space-y-2.5">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <span class="text-xs font-bold text-slate-700">熱力學與表觀 pK<sub>a</sub> 修正拆解</span>
+              <span id="diag-engine-badge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold">Engine</span>
+            </div>
+            <div id="diag-cards-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono"></div>
+            <p id="diag-formula-note" class="text-[11px] text-slate-600 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- Quick Interactive Historical Verification Preview Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h3 class="text-xs font-bold text-slate-800">21°C 精秤校準基準 (3 筆) 與歷史配製數據驗證 (共 20 筆)</h3>
+              <p class="text-[11px] text-slate-500">前 3 筆為 21°C 四位數精秤基準數據（含電導度校準）；點擊「載入」可一鍵帶入上方計算機</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <button type="button" onclick="switchMainView('cal')" class="text-xs font-semibold text-emerald-700 hover:text-emerald-900 underline">
+                🧪 實測數據校正 →
+              </button>
+              <button type="button" onclick="switchMainView('db')" class="text-xs font-semibold text-brand-600 hover:text-brand-800 underline">
+                查看全部資料庫 →
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-72">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 bg-slate-100 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+                <tr>
+                  <th class="py-2 px-2.5">#</th>
+                  <th class="py-2 px-2">緩衝系統 / 溫度</th>
+                  <th class="py-2 px-2">賦形劑組合</th>
+                  <th class="py-2 px-2 text-right">實測 pH</th>
+                  <th class="py-2 px-2 text-right">預測 pH</th>
+                  <th class="py-2 px-2 text-right">實測 Cond.</th>
+                  <th class="py-2 px-2 text-right">預測 Cond.</th>
+                  <th class="py-2 px-2.5 text-center">操作</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody-mini" class="divide-y divide-slate-100 text-xs font-mono">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- VIEW 3: EXPERIMENTAL DATA CALIBRATION WORKBENCH                         -->
+  <!-- ======================================================================= -->
+  <section id="view-cal" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+      <div>
+        <div class="flex items-center gap-2">
+          <h2 class="text-base font-bold text-slate-900">實測數據即時校正引擎 (Experimental Calibration Workbench)</h2>
+          <span class="px-2 py-0.5 text-[11px] font-mono font-semibold bg-emerald-100 text-emerald-800 rounded-full">已載入 21°C 三筆精秤基準</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-0.5">輸入實驗室精秤與實測 pH / Cond. 數據，系統將自動計算 pK<sub>a</sub> 偏移補償 (ΔpK<sub>a,cal</sub>) 與電導度斜率係數 (k<sub>cond</sub>)，並即時套用至配方計算機</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="resetCalibrationTo21CBaseline()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+          重設為 21°C 三筆基準
+        </button>
+        <button type="button" onclick="switchMainView('calc')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow transition">
+          ← 返回配方計算機
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left: Add New Calibration Point Form (5 cols) -->
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-800">新增實測校正點 (Add Calibration Run)</h3>
+          <button type="button" onclick="fillCalibrationFromCurrentCalc()" class="text-[11px] font-semibold text-brand-600 hover:underline">
+            從目前計算機帶入參數
+          </button>
+        </div>
+        <div class="p-5 space-y-3.5 text-xs">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">緩衝系統</label>
+              <select id="cal-sys" class="w-full font-semibold px-2.5 py-2 rounded-xl border border-slate-300 bg-white">
+                <!-- Populated dynamically -->
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">量測溫度 (°C)</label>
+              <input type="number" id="cal-temp" step="0.5" value="21.0" class="w-full font-mono px-2.5 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">體積 (L)</label>
+              <input type="number" id="cal-vol" step="0.05" value="0.1" class="w-full font-mono px-2.5 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">實秤 Acid (g)</label>
+              <input type="number" id="cal-acid-w" step="0.001" value="0.120" class="w-full font-mono px-2.5 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">實秤 Base (g)</label>
+              <input type="number" id="cal-base-w" step="0.001" value="0.066" class="w-full font-mono px-2.5 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">賦形劑 1 (選填)</label>
+              <select id="cal-exc1-id" class="w-full px-2 py-2 rounded-xl border border-slate-300 bg-white">
+                <option value="">無賦形劑</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">賦形劑 1 濃度 (mM / %)</label>
+              <input type="number" id="cal-exc1-val" step="1" value="0" class="w-full font-mono px-2.5 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">賦形劑 2 (選填)</label>
+              <select id="cal-exc2-id" class="w-full px-2 py-2 rounded-xl border border-slate-300 bg-white">
+                <option value="">無賦形劑</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">賦形劑 2 濃度 (mM / %)</label>
+              <input type="number" id="cal-exc2-val" step="1" value="0" class="w-full font-mono px-2.5 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+            <div>
+              <label class="block font-bold text-brand-800 mb-1">實測 pH (Measured pH) *</label>
+              <input type="number" id="cal-meas-ph" step="0.001" placeholder="例如 5.905" class="w-full font-mono font-bold px-3 py-2 rounded-xl border-2 border-brand-400 bg-brand-50/30" />
+            </div>
+            <div>
+              <label class="block font-bold text-emerald-800 mb-1">實測電導度 (mS/cm)</label>
+              <input type="number" id="cal-meas-cond" step="0.001" placeholder="例如 0.540" class="w-full font-mono font-bold px-3 py-2 rounded-xl border-2 border-emerald-400 bg-emerald-50/30" />
+            </div>
+          </div>
+
+          <button type="button" onclick="addUserCalibrationPoint()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow transition">
+            + 加入校正集並重新擬合模型
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Active Calibration Dataset & Fitted Offsets (7 cols) -->
+      <div class="lg:col-span-7 space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+          <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5">目前生效之各緩衝系統校正偏移參數 (Active Calibration Offsets)</h3>
+          <div id="cal-summary-cards" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-800">校正樣本清單 (Calibration Dataset)</h3>
+            <span class="text-[11px] text-slate-500">勾選「啟用」即納入即時誤差最小化校準</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs font-mono">
+              <thead>
+                <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+                  <th class="py-2 px-3 text-center">啟用</th>
+                  <th class="py-2 px-2.5">來源 / 系統</th>
+                  <th class="py-2 px-2 text-right">溫度</th>
+                  <th class="py-2 px-2.5">賦形劑</th>
+                  <th class="py-2 px-2 text-right">實測 pH</th>
+                  <th class="py-2 px-2 text-right">校準後 pH</th>
+                  <th class="py-2 px-2 text-right">實測 Cond.</th>
+                  <th class="py-2 px-2 text-right">校準後 Cond.</th>
+                  <th class="py-2 px-2 text-center">刪除</th>
+                </tr>
+              </thead>
+              <tbody id="cal-points-tbody" class="divide-y divide-slate-100">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- VIEW 2: PARAMETER DATABASE & 17-RUN VALIDATION                          -->
+  <!-- ======================================================================= -->
+  <section id="view-db" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">緩衝液與賦形劑主資料庫 (Master Formulation Database)</h2>
+        <p class="text-xs text-slate-500 mt-0.5">完整收錄上傳表格之 10 種緩衝系統、13 種賦形劑規格，並標註「17 筆實驗擬合模型」與「試算表基準參數」來源</p>
+      </div>
+      <button type="button" onclick="switchMainView('calc')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow transition self-start sm:self-auto">
+        ← 返回配方計算機
+      </button>
+    </div>
+
+    <!-- Table A: 10 Buffer Systems Master Table -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-800">A. 緩衝液系統參數總表 (10 Buffer Systems)</h3>
+        <span class="text-[11px] font-mono text-slate-500">Logic 1 = 雙緩衝電荷平衡聯立求解 · Logic 0 = 斜率/截距線性校正</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-semibold text-slate-600 whitespace-nowrap">
+              <th class="py-2.5 px-3">BufferList</th>
+              <th class="py-2.5 px-3">計算引擎來源</th>
+              <th class="py-2.5 px-2.5 text-right">pK<sub>a</sub>(25°C)</th>
+              <th class="py-2.5 px-2.5 text-right">dpK<sub>a</sub>/dT</th>
+              <th class="py-2.5 px-3">Acid Name (MW)</th>
+              <th class="py-2.5 px-3">Base Name (MW)</th>
+              <th class="py-2.5 px-2 text-right">Slope</th>
+              <th class="py-2.5 px-2 text-right">Intercept</th>
+              <th class="py-2.5 px-2 text-right">Arg Factor</th>
+              <th class="py-2.5 px-2 text-right">Suc Factor</th>
+              <th class="py-2.5 px-2 text-right">Met / PS80 / Glu</th>
+            </tr>
+          </thead>
+          <tbody id="db-buffers-tbody" class="divide-y divide-slate-100 font-mono">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Table B: 13 Excipients Master Table -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200">
+        <h3 class="text-sm font-bold text-slate-800">B. 賦形劑與穩定劑規格總表 (13 Excipients)</h3>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+              <th class="py-2.5 px-4">#</th>
+              <th class="py-2.5 px-4">賦形劑名稱 (Excipient Name)</th>
+              <th class="py-2.5 px-4 text-right">分子量 MW (g/mol)</th>
+              <th class="py-2.5 px-4">功能分類與規格備註</th>
+              <th class="py-2.5 px-4">輸入單位</th>
+              <th class="py-2.5 px-4 text-right">密度 Density (g/mL)</th>
+            </tr>
+          </thead>
+          <tbody id="db-excipients-tbody" class="divide-y divide-slate-100 font-mono">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer class="bg-white border-t border-slate-200 py-4 px-4 sm:px-6 lg:px-8 mt-8">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div>生物製藥製程開發與配方實驗室專用 · Biopharma Formulation & Buffer Engine</div>
+      <div class="font-mono">17-Run Thermodynamic Fit + 10-Buffer Master Table</div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. MASTER DATABASE (10 BUFFERS + 13 EXCIPIENTS + 17 HISTORICAL RUNS)
+    // =========================================================================
+
+    const KW = 1.0e-14;
+
+    /**
+     * All 10 Buffer Systems:
+     * - 'His/HCl' and 'L-Histidine acetate' use the 17-run fitted physical-empirical thermodynamic engine.
+     * - The other 8 systems strictly use the uploaded spreadsheet Slope, Intercept, dPka/dT, and Excipient Factors.
+     */
+    const BUFFER_SYSTEMS = [
+      {
+        id: 'His/HCl',
+        name: 'His/HCl',
+        engineType: '17run_dh', // 21°C 3-run precision + 17-run fitted Debye-Hückel model
+        engineBadge: '21°C 精秤校準模型 (Debye-Hückel)',
+        pKa25: 5.920,
+        tablePka25: 6.05,
+        dpKa_dT: -0.02,
+        acidName: 'L-Histidine-HCl H2O',
+        acidMW: 209.64,
+        acidDensity: null,
+        baseName: 'L-Histidine',
+        baseMW: 155.16,
+        slope: 0.957,
+        intercept: 6.017,
+        pKaList: 'pKa0(25°C)=5.920, pKa0(21°C)=6.000 (3筆21°C精秤校準)',
+        argFactor: -0.0001,
+        sucFactor: 0.000665,
+        metFactor: 0,
+        ps80Factor: 0,
+        gluFactor: 0,
+        logic: 0,
+        optRange: [5.0, 7.0],
+        defaultPh: 6.00
+      },
+      {
+        id: 'L-Histidine acetate',
+        name: 'L-Histidine acetate',
+        engineType: '17run_coupled', // 17-run fitted coupled charge-balance equilibrium
+        engineBadge: '17 筆實驗擬合模型 (雙緩衝電荷平衡)',
+        pKa25: 5.9946,
+        tablePka25: 6.02,
+        dpKa_dT: -0.02,
+        pKaAc25: 4.756,
+        dpKaAc_dT: 0.0002,
+        acidName: 'Glacial acetic acid',
+        acidMW: 60.05,
+        acidDensity: 1.05,
+        baseName: 'L-Histidine',
+        baseMW: 155.16,
+        slope: null,
+        intercept: 6.3859,
+        pKaList: 'pKa(His)=5.9946, pKa(Ac)=4.756',
+        argFactor: 0.0012,
+        sucFactor: 0.00317,
+        metFactor: 0,
+        ps80Factor: 0,
+        gluFactor: 0,
+        logic: 1,
+        optRange: [4.8, 6.8],
+        defaultPh: 5.50
+      },
+      {
+        id: 'Citrate/Na',
+        name: 'Citrate/Na',
+        engineType: 'spreadsheet_linear',
+        engineBadge: '試算表基準參數 (Logic 0)',
+        pKa25: 6.4,
+        dpKa_dT: -0.0002,
+        acidName: 'Citric acid',
+        acidMW: 192.12,
+        acidDensity: null,
+        baseName: 'Na-citrate.2H2O',
+        baseMW: 294.1,
+        slope: 1.587,
+        intercept: 4.492,
+        pKaList: 'pKa1=3.13, pKa2=4.76, pKa3=6.4',
+        argFactor: 0.0025,
+        sucFactor: 0.00015,
+        metFactor: 0,
+        ps80Factor: 0,
+        gluFactor: 0,
+        logic: 0,
+        optRange: [3.0, 6.6],
+        defaultPh: 5.20
+      },
+      {
+        id: 'Tris/HCl',
+        name: 'Tris/HCl',
+        engineType: 'spreadsheet_linear',
+        engineBadge: '試算表基準參數 (Logic 0)',
+        pKa25: 8.06,
+        dpKa_dT: -0.028,
+        acidName: 'Tris-HCl',
+        acidMW: 157.6,
+        acidDensity: null,
+        baseName: 'Tris base',
+        baseMW: 121.14,
+        slope: 1.0,
+        intercept: 8.212,
+        pKaList: 'pKa = 8.06 (強溫度依賴性 -0.028/°C)',
+        argFactor: 0,
+        sucFactor: 0,
+        metFactor: 0,
+        ps80Factor: 0,
+        gluFactor: 0,
+        logic: 0,
+        optRange: [7.2, 9.0],
+        defaultPh: 8.00
+      },
+      {
+        id: 'Sodium acetate',
+        name: 'Sodium acetate',
+        engineType: 'spreadsheet_linear',
+        engineBadge: '試算表基準參數 (Logic 0)',
+        pKa25: 4.76,
+        dpKa_dT: 0.0002,
+        acidName: 'Glacial acetic acid',
+        acidMW: 60.05,
+        acidDensity: 1.05,
+        baseName: 'Sodium acetate',
+        baseMW: 136.08,
+        slope: 0.992,
+        intercept: 4.907,
+        pKaList: 'pKa = 4.76 (MW 136.08 為三水合物規格)',
+        argFactor: 0.0008,
+        sucFactor: 0.00024,
+        metFactor: 0.00035,
+        ps80Factor: -0.00321,
+        gluFactor: 0.03225,
+        logic: 0,
+        optRange: [4.0, 5.8],
+        defaultPh: 5.00
+      },
+      {
+        id: 'Sodium phosphate',
+        name: 'Sodium phosphate',
+        engineType: 'spreadsheet_linear',
+        engineBadge: '試算表基準參數 (Logic 0)',
+        pKa25: 7.21,
+        dpKa_dT: -0.0028,
+        acidName: 'Sodium dihydrogen phosphate monohydrate',
+        acidMW: 138.0,
+        acidDensity: null,
+        baseName: 'di-Sodium hydrogen phosphate',
+        baseMW: 141.96,
+        slope: 1.0,
+        intercept: 7.21,
+        pKaList: 'pKa2 = 7.21',
+        argFactor: 0.00626,
+        sucFactor: 0,
+        metFactor: 0,
+        ps80Factor: 0,
+        gluFactor: 0,
+        logic: 0,
+        optRange: [6.2, 8.2],
+        defaultPh: 7.20
+      },
+      {
+        id: 'Potassium Phosphate',
+        name: 'Potassium Phosphate',
+        engineType: 'spreadsheet_linear',
+        engineBadge: '試算表基準參數 (Logic 0)',
+        pKa25: 7.21,
+        dpKa_dT: -0.0028,
+        acidName: 'Potassium phosphate monobasic',
+        acidMW: 136.09,
+        acidDensity: null,
+        baseName: 'Potassium phosphate dibasic',
+        baseMW: 174.2,
+        slope: 1.0,
+        intercept: 6.917,
+        pKaList: 'pKa1=2.15, pKa2=7.2, pKa3=12.35',
+        argFactor: 0.00626,
+        sucFactor: 0,
+        metFactor: 0,
+        ps80Factor: 0,
+        gluFactor: 0,
+        logic: 0,
+        optRange: [6.0, 8.0],
+        defaultPh: 7.00
+      },
+      {
+        id: 'Succinate',
+        name: 'Succinate',
+        engineType: 'spreadsheet_linear',
+        engineBadge: '試算表基準參數 (Logic 0)',
+        pKa25: 5.64,
+        dpKa_dT: -0.0018,
+        acidName: 'Succinic Acid',
+        acidMW: 118.09,
+        acidDensity: null,
+        baseName: 'Na-Succinate',
+        baseMW: 162.05,
+        slope: 1.0,
+        intercept: 5.014,
+        pKaList: 'pKa1=4.21, pKa2=5.64',
+        argFactor: 0.00116,
+        sucFactor: 0,
+        metFactor: 0,
+        ps80Factor: 0,
+        gluFactor: 0,
+        logic: 0,
+        optRange: [4.2, 6.4],
+        defaultPh: 5.50
+      },
+      {
+        id: 'Glutamate',
+        name: 'Glutamate',
+        engineType: 'spreadsheet_linear',
+        engineBadge: '試算表基準參數 (Logic 0)',
+        pKa25: 4.25,
+        dpKa_dT: 0,
+        acidName: 'L-Glutamic acid',
+        acidMW: 147.13,
+        acidDensity: null,
+        baseName: 'Monosodium glutamate (H2O)',
+        baseMW: 187.13,
+        slope: 1.0,
+        intercept: 4.25,
+        pKaList: 'pKa(side chain) = 4.25',
+        argFactor: 0,
+        sucFactor: 0,
+        metFactor: 0,
+        ps80Factor: 0,
+        gluFactor: 0,
+        logic: 0,
+        optRange: [3.6, 5.2],
+        defaultPh: 4.50
+      },
+      {
+        id: 'Carbonate',
+        name: 'Carbonate',
+        engineType: 'spreadsheet_linear',
+        engineBadge: '試算表基準參數 (Logic 0)',
+        pKa25: 10.33,
+        dpKa_dT: -0.009,
+        acidName: 'Sodium bicarbonate',
+        acidMW: 84.01,
+        acidDensity: null,
+        baseName: 'Sodium carbonate (anhydrous)',
+        baseMW: 105.99,
+        slope: 1.0,
+        intercept: 10.33,
+        pKaList: 'pKa2 = 10.33',
+        argFactor: 0,
+        sucFactor: 0,
+        metFactor: 0,
+        ps80Factor: 0,
+        gluFactor: 0,
+        logic: 0,
+        optRange: [9.2, 11.0],
+        defaultPh: 10.00
+      }
+    ];
+
+    /**
+     * All 13 Excipients from image_397860.png (Rows 13–25)
+     */
+    const EXCIPIENTS_DB = [
+      { id: 'arghcl',    name: 'Arginine-HCl',        mw: 210.66, desc: 'Stabilizer (viscosity reducer)', unit: 'mM',    density: null, group: 'arg',    ionicCharge: 1, osmCoeff: 0.93, defaultVal: 125 },
+      { id: 'sorbitol',  name: 'Sorbitol',            mw: 182.17, desc: 'Stabilizer (polyols)',           unit: 'mM',    density: null, group: 'polyol', ionicCharge: 0, osmCoeff: 1.01, defaultVal: 150 },
+      { id: 'sucrose',   name: 'Sucrose',             mw: 342.30, desc: 'Stabilizer (polyols)',           unit: 'mM',    density: null, group: 'polyol', ionicCharge: 0, osmCoeff: 1.03, defaultVal: 150 },
+      { id: 'trehalose', name: 'Trehalose dihydrate', mw: 378.33, desc: 'Stabilizer (polyols)',           unit: 'mM',    density: null, group: 'polyol', ionicCharge: 0, osmCoeff: 1.03, defaultVal: 150 },
+      { id: 'mannitol',  name: 'Mannitol',            mw: 182.17, desc: 'Stabilizer (polyols)',           unit: 'mM',    density: null, group: 'polyol', ionicCharge: 0, osmCoeff: 1.01, defaultVal: 150 },
+      { id: 'glu',       name: 'Glutamic acid',       mw: 147.13, desc: 'Stabilizer',                     unit: 'mM',    density: null, group: 'glu',    ionicCharge: 0, osmCoeff: 0.92, defaultVal: 50  },
+      { id: 'ps20',      name: 'Polysorbate 20',      mw: 1227.54,desc: 'Surfactant (1% = 10 mg/mL)',     unit: '% w/v', density: 1.1,  group: 'ps20',   ionicCharge: 0, osmCoeff: 1.00, defaultVal: 0.02 },
+      { id: 'ps80',      name: 'Polysorbate 80',      mw: 1309.68,desc: 'Surfactant (1% = 10 mg/mL)',     unit: '% w/v', density: 1.06, group: 'ps80',   ionicCharge: 0, osmCoeff: 1.00, defaultVal: 0.02 },
+      { id: 'nacl',      name: 'NaCl',                mw: 58.44,  desc: 'Tonicity / Ionic strength',      unit: 'mM',    density: null, group: 'salt',   ionicCharge: 1, osmCoeff: 0.93, defaultVal: 150 },
+      { id: 'edta',      name: 'EDTA-2Na',            mw: 372.24, desc: '二水合物規格 (Dihydrate) Chelator', unit: 'mM',  density: null, group: 'chelator',ionicCharge: 2, osmCoeff: 0.90, defaultVal: 0.05 },
+      { id: 'met',       name: 'Methionine',          mw: 149.21, desc: 'Antioxidant (抗氧化劑)',          unit: 'mM',    density: null, group: 'met',    ionicCharge: 0, osmCoeff: 1.00, defaultVal: 10  },
+      { id: 'lyshcl',    name: 'Lysine-HCl',          mw: 182.65, desc: 'Stabilizer (viscosity reducer)', unit: 'mM',    density: null, group: 'lys',    ionicCharge: 1, osmCoeff: 0.93, defaultVal: 100 },
+      { id: 'arg',       name: 'Arginine',            mw: 174.20, desc: 'Stabilizer (free base)',         unit: 'mM',    density: null, group: 'arg',    ionicCharge: 0, osmCoeff: 0.92, defaultVal: 50  }
+    ];
+
+    /**
+     * 3 Precision 21°C Runs (User Primary Calibration Standard) + 17 Historical Runs
+     */
+    const PRECISION_21C_RUNS = [
+      { id: 'C1', tag: '21°C 精秤 #1', sys: 'His/HCl', temp: 21.0, vol: 0.1, conc: 10, acidW: 0.173, baseW: 0.028, exc: [{ id: 'arghcl', val: 100 }], pH: 5.583, cond: 8.203, active: true, locked: true },
+      { id: 'C2', tag: '21°C 精秤 #2', sys: 'His/HCl', temp: 21.0, vol: 0.1, conc: 10, acidW: 0.152, baseW: 0.043, exc: [{ id: 'arg', val: 100 }, { id: 'glu', val: 100 }], pH: 6.255, cond: 3.960, active: true, locked: true },
+      { id: 'C3', tag: '21°C 精秤 #3', sys: 'His/HCl', temp: 21.0, vol: 0.1, conc: 10, acidW: 0.120, baseW: 0.066, exc: [], pH: 5.905, cond: 0.540, active: true, locked: true }
+    ];
+
+    const HISTORICAL_DATA = [
+      { id: 1,  sys: 'His/HCl', temp: 25.0, vol: 0.5,  conc: 10, acidW: 0.54,  baseW: 0.38,  exc: [], pH: 6.01, cond: null },
+      { id: 2,  sys: 'His/HCl', temp: 25.0, vol: 0.1,  conc: 10, acidW: 0.11,  baseW: 0.08,  exc: [{ id: 'arghcl', val: 100 }], pH: 6.02, cond: null },
+      { id: 3,  sys: 'His/HCl', temp: 25.0, vol: 0.1,  conc: 10, acidW: 0.11,  baseW: 0.08,  exc: [{ id: 'arg', val: 100 }, { id: 'glu', val: 100 }], pH: 6.25, cond: null },
+      { id: 4,  sys: 'His/HCl', temp: 25.0, vol: 3.0,  conc: 20, acidW: 9.76,  baseW: 2.08,  exc: [], pH: 5.50, cond: null },
+      { id: 5,  sys: 'His/HCl', temp: 25.0, vol: 3.0,  conc: 14, acidW: 5.08,  baseW: 2.76,  exc: [{ id: 'arghcl', val: 125 }], pH: 5.95, cond: null },
+      { id: 6,  sys: 'His/HCl', temp: 25.0, vol: 3.0,  conc: 14, acidW: 5.72,  baseW: 2.28,  exc: [{ id: 'arg', val: 115 }, { id: 'glu', val: 115 }], pH: 6.15, cond: null },
+      { id: 7,  sys: 'His/HCl', temp: 25.0, vol: 2.0,  conc: 10, acidW: 3.26,  baseW: 0.70,  exc: [], pH: 5.53, cond: null },
+      { id: 8,  sys: 'His/HCl', temp: 25.0, vol: 0.25, conc: 10, acidW: 0.32,  baseW: 0.15,  exc: [{ id: 'arghcl', val: 1500 }, { id: 'sorbitol', val: 1500 }, { id: 'met', val: 150 }], pH: 5.99, cond: null },
+      { id: 9,  sys: 'His/HCl', temp: 25.0, vol: 2.0,  conc: 10, acidW: 3.26,  baseW: 0.69,  exc: [], pH: 5.44, cond: null },
+      { id: 10, sys: 'His/HCl', temp: 25.0, vol: 2.0,  conc: 10, acidW: 3.24,  baseW: 0.70,  exc: [], pH: 5.47, cond: null },
+      { id: 11, sys: 'His/HCl', temp: 25.0, vol: 2.0,  conc: 12, acidW: 2.904, baseW: 1.574, exc: [{ id: 'arghcl', val: 125 }], pH: 5.99, cond: null },
+      { id: 12, sys: 'His/HCl', temp: 25.0, vol: 0.25, conc: 10, acidW: 0.27,  baseW: 0.19,  exc: [{ id: 'sorbitol', val: 1500 }, { id: 'met', val: 150 }], pH: 6.08, cond: null },
+      { id: 13, sys: 'L-Histidine acetate', temp: 25.0, vol: 2.0,  conc: 20, acidW: 2.46,  baseW: 6.21,  exc: [], pH: 5.41, cond: null },
+      { id: 14, sys: 'L-Histidine acetate', temp: 25.0, vol: 0.25, conc: 20, acidW: 0.20,  baseW: 0.78,  exc: [{ id: 'sucrose', val: 1500 }, { id: 'met', val: 62.5 }], pH: 5.84, cond: null },
+      { id: 15, sys: 'L-Histidine acetate', temp: 25.0, vol: 2.0,  conc: 20, acidW: 2.46,  baseW: 6.21,  exc: [], pH: 5.36, cond: null },
+      { id: 16, sys: 'L-Histidine acetate', temp: 25.0, vol: 0.5,  conc: 20, acidW: 0.054, baseW: 1.55,  exc: [], pH: 7.04, cond: null },
+      { id: 17, sys: 'L-Histidine acetate', temp: 25.0, vol: 3.0,  conc: 35, acidW: 5.58,  baseW: 16.29, exc: [], pH: 5.51, cond: null }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE & CALIBRATION STATE
+    // =========================================================================
+    let state = {
+      mainView: 'calc', // 'calc' | 'cal' | 'db'
+      calcMode: 'target', // 'target' | 'actual'
+      bufferId: 'His/HCl',
+      stockMultiplier: 1,
+      activeExcipients: [], // array of { uid, id, val }
+      batchRecipes: [], // array of deep-cloned recipe snapshots for multi-block .xlsx export
+      calibrationPoints: JSON.parse(JSON.stringify(PRECISION_21C_RUNS)),
+      calOffsets: {}, // { [bufferId]: { deltaPka: number, condScale: number, count: number } }
+      lastResult: null
+    };
+
+    let nextExcUid = 1;
+
+    function getBufferObj(id) {
+      return BUFFER_SYSTEMS.find(b => b.id === id) || BUFFER_SYSTEMS[0];
+    }
+
+    function getExcipientObj(id) {
+      return EXCIPIENTS_DB.find(e => e.id === id) || EXCIPIENTS_DB[0];
+    }
+
+    // =========================================================================
+    // 3. DUAL MATHEMATICAL & THERMODYNAMIC CALCULATION ENGINES
+    // =========================================================================
+
+    /**
+     * Extended Debye-Hückel monovalent activity coefficient log10(gamma_1)
+     */
+    function calcLogGamma1(I_M) {
+      if (I_M <= 0) return 0;
+      const sI = Math.sqrt(I_M);
+      return -0.509 * (sI / (1.0 + 2.9836 * sI));
+    }
+
+    /**
+     * Summarize active excipients into ionic strength, specific concentrations, and Kohlrausch conductivity terms
+     */
+    function summarizeExcipients(excList) {
+      let argHCl_mM = 0;
+      let argFree_mM = 0;
+      let glu_mM = 0;
+      let polyols_mM = 0;
+      let nacl_mM = 0;
+      let lysHCl_mM = 0;
+      let edta_mM = 0;
+      let met_mM = 0;
+      let ps20_pct = 0;
+      let ps80_pct = 0;
+      let excIonicStrength_M = 0;
+
+      (excList || []).forEach(item => {
+        const val = Math.max(0, parseFloat(item.val) || 0);
+        if (val <= 0) return;
+        const excObj = getExcipientObj(item.id);
+        if (item.id === 'arghcl') {
+          argHCl_mM += val;
+          excIonicStrength_M += val / 1000;
+        } else if (item.id === 'arg') {
+          argFree_mM += val;
+        } else if (item.id === 'glu') {
+          glu_mM += val;
+        } else if (excObj.group === 'polyol') {
+          polyols_mM += val;
+        } else if (item.id === 'nacl') {
+          nacl_mM += val;
+          excIonicStrength_M += val / 1000;
+        } else if (item.id === 'lyshcl') {
+          lysHCl_mM += val;
+          excIonicStrength_M += val / 1000;
+        } else if (item.id === 'edta') {
+          edta_mM += val;
+          excIonicStrength_M += 3 * (val / 1000);
+        } else if (item.id === 'met') {
+          met_mM += val;
+        } else if (item.id === 'ps20') {
+          ps20_pct += val;
+        } else if (item.id === 'ps80') {
+          ps80_pct += val;
+        }
+      });
+
+      const equimolarArgGlu_mM = Math.min(argFree_mM, glu_mM);
+      const excessArgFree_mM = Math.max(0, argFree_mM - equimolarArgGlu_mM);
+      const excessGlu_mM = Math.max(0, glu_mM - equimolarArgGlu_mM);
+      excIonicStrength_M += equimolarArgGlu_mM / 1000;
+
+      return {
+        argHCl_mM,
+        argFree_mM,
+        glu_mM,
+        totalArg_mM: argHCl_mM + argFree_mM,
+        equimolarArgGlu_mM,
+        excessArgFree_mM,
+        excessGlu_mM,
+        polyols_mM,
+        nacl_mM,
+        lysHCl_mM,
+        edta_mM,
+        met_mM,
+        ps20_pct,
+        ps80_pct,
+        excIonicStrength_M
+      };
+    }
+
+    /**
+     * Temperature-adjusted Kohlrausch Conductivity Model (mS/cm) calibrated against 21°C runs
+     */
+    function estimateConductivity(buf, acid_mM, base_mM, tempC, excSum, useCal = true) {
+      const tempFactor = 1.0 + 0.021 * (tempC - 21.0);
+      let bufIon_mM = 0;
+      let lambdaBuf = 0.088;
+
+      if (buf.id === 'His/HCl') {
+        bufIon_mM = acid_mM;
+        lambdaBuf = 0.0945; // HisH+ + Cl- at 21°C -> 5.724 mM * 0.0945 = 0.541 mS/cm
+      } else if (buf.id === 'L-Histidine acetate') {
+        bufIon_mM = Math.min(acid_mM, base_mM);
+        lambdaBuf = 0.068;
+      } else if (buf.id === 'Sodium acetate') {
+        bufIon_mM = base_mM;
+        lambdaBuf = 0.082;
+      } else if (buf.id === 'Tris/HCl') {
+        bufIon_mM = acid_mM;
+        lambdaBuf = 0.096;
+      } else if (buf.id === 'Citrate/Na') {
+        bufIon_mM = base_mM * 2.5;
+        lambdaBuf = 0.090;
+      } else if (buf.id === 'Sodium phosphate' || buf.id === 'Potassium Phosphate') {
+        bufIon_mM = acid_mM + base_mM * 2.0;
+        lambdaBuf = 0.095;
+      } else {
+        bufIon_mM = base_mM * 1.5;
+        lambdaBuf = 0.085;
+      }
+
+      const I_buf_M = bufIon_mM / 1000;
+      const condBuf = bufIon_mM * lambdaBuf / (1 + 0.45 * Math.sqrt(I_buf_M));
+
+      // Excipient contributions calibrated to 21°C runs (100 mM Arg-HCl -> +7.66 mS/cm, 100 mM Arg/Glu -> +3.42 mS/cm)
+      const I_arg = excSum.argHCl_mM / 1000;
+      const condArgHCl = excSum.argHCl_mM * 0.0935 / (1 + 0.68 * Math.sqrt(I_arg));
+
+      const I_ag = excSum.equimolarArgGlu_mM / 1000;
+      const condArgGlu = excSum.equimolarArgGlu_mM * 0.0398 / (1 + 0.50 * Math.sqrt(I_ag));
+
+      const I_nacl = excSum.nacl_mM / 1000;
+      const condNaCl = excSum.nacl_mM * 0.118 / (1 + 0.65 * Math.sqrt(I_nacl));
+
+      const I_lys = excSum.lysHCl_mM / 1000;
+      const condLysHCl = excSum.lysHCl_mM * 0.096 / (1 + 0.65 * Math.sqrt(I_lys));
+
+      const condEdta = excSum.edta_mM * 0.165;
+      const viscFactor = 1.0 / (1.0 + 0.14 * (excSum.polyols_mM / 1000));
+
+      let rawCond = (condBuf + condArgHCl + condArgGlu + condNaCl + condLysHCl + condEdta) * tempFactor * viscFactor;
+      if (useCal && state.calOffsets[buf.id] && state.calOffsets[buf.id].condScale) {
+        rawCond *= state.calOffsets[buf.id].condScale;
+      }
+      return Math.max(0.01, rawCond);
+    }
+
+    /**
+     * Compute Apparent pKa & Diagnostics for His/HCl and L-Histidine acetate
+     */
+    function computeHisApparentPka(buf, I_M, tempC, excSum, useCal = true) {
+      const pKa0_His_T = buf.pKa25 + (tempC - 25.0) * buf.dpKa_dT;
+      const lg1 = calcLogGamma1(I_M);
+      const deltaIS = -lg1;
+      const deltaArgHCl = 0.680 * (excSum.argHCl_mM / 1000);
+      const deltaArgGlu = 4.937 * (excSum.equimolarArgGlu_mM / 1000);
+      const deltaPolyol = 0.0349 * (excSum.polyols_mM / 1000);
+      const userCalShift = (useCal && state.calOffsets[buf.id]) ? state.calOffsets[buf.id].deltaPka : 0;
+
+      const pKaHis_app = pKa0_His_T + deltaIS + deltaArgHCl + deltaArgGlu + deltaPolyol + userCalShift;
+      const pKa0_Ac_T = (buf.pKaAc25 || 4.756) + (tempC - 25.0) * (buf.dpKaAc_dT || 0.0002);
+      const pKaAc_app = pKa0_Ac_T + lg1;
+
+      return {
+        pKa0_His_T,
+        lg1,
+        gamma1: Math.pow(10, lg1),
+        deltaIS,
+        deltaArgHCl,
+        deltaArgGlu,
+        deltaPolyol,
+        userCalShift,
+        pKaHis_app,
+        pKaAc_app
+      };
+    }
+
+    /**
+     * Compute Apparent pKa & Diagnostics for the 8 Spreadsheet-calibrated Buffer Systems
+     */
+    function computeSpreadsheetApparentPka(buf, tempC, excSum, useCal = true) {
+      const baseIntercept = buf.intercept !== null ? buf.intercept : buf.pKa25;
+      const deltaTemp = (tempC - 25.0) * buf.dpKa_dT;
+      const deltaArg = (buf.argFactor || 0) * excSum.totalArg_mM;
+      const deltaSuc = (buf.sucFactor || 0) * excSum.polyols_mM;
+      const deltaMet = (buf.metFactor || 0) * excSum.met_mM;
+      const deltaPS80 = (buf.ps80Factor || 0) * (excSum.ps80_pct + excSum.ps20_pct);
+      const deltaGlu = (buf.gluFactor || 0) * excSum.glu_mM;
+      const userCalShift = (useCal && state.calOffsets[buf.id]) ? state.calOffsets[buf.id].deltaPka : 0;
+
+      const totalExcShift = deltaArg + deltaSuc + deltaMet + deltaPS80 + deltaGlu;
+      const pKa_app = baseIntercept + deltaTemp + totalExcShift + userCalShift;
+
+      return {
+        type: 'spreadsheet_linear',
+        baseIntercept,
+        deltaTemp,
+        deltaArg,
+        deltaSuc,
+        deltaMet,
+        deltaPS80,
+        deltaGlu,
+        totalExcShift,
+        userCalShift,
+        slope: buf.slope || 1.0,
+        pKa_app
+      };
+    }
+
+    /**
+     * MODE A SOLVER: Given Target pH & Total Buffer Conc (mM), solve required Acid (mM) and Base (mM)
+     */
+    function solveModeA_TargetPh(buf, targetPh, totalBuf_mM, tempC, excSum, useCal = true) {
+      let acid_mM = totalBuf_mM * 0.5;
+      let base_mM = totalBuf_mM * 0.5;
+      let totalI_mM = excSum.excIonicStrength_M * 1000;
+      let pKa_app = buf.pKa25;
+      let diagnostics = {};
+
+      if (buf.engineType === '17run_dh') {
+        // Iterative solution because I depends on acid_mM (HisH+ Cl-)
+        for (let iter = 0; iter < 15; iter++) {
+          const I_M = (acid_mM / 1000) + excSum.excIonicStrength_M;
+          const diag = computeHisApparentPka(buf, I_M, tempC, excSum, useCal);
+          pKa_app = diag.pKaHis_app;
+          const ratio = Math.pow(10, targetPh - pKa_app);
+          acid_mM = totalBuf_mM / (1 + ratio);
+          base_mM = totalBuf_mM - acid_mM;
+          totalI_mM = I_M * 1000;
+          diagnostics = { type: '17run_dh', ...diag };
+        }
+      } else if (buf.engineType === '17run_coupled') {
+        // Coupled charge balance: [H+] + [HisH+] = [OH-] + [AcO-]
+        base_mM = totalBuf_mM; // Total L-Histidine = target buffer conc
+        let estAc_mM = totalBuf_mM * 0.5;
+        for (let iter = 0; iter < 15; iter++) {
+          const I_M = (Math.min(estAc_mM, base_mM) / 1000) + excSum.excIonicStrength_M;
+          const diag = computeHisApparentPka(buf, I_M, tempC, excSum, useCal);
+          pKa_app = diag.pKaHis_app;
+
+          const H_act = Math.pow(10, -targetPh);
+          const H_conc = H_act / diag.gamma1;
+          const OH_conc = (KW / H_act) / diag.gamma1;
+          const Ka_His = Math.pow(10, -diag.pKaHis_app);
+          const Ka_Ac = Math.pow(10, -diag.pKaAc_app);
+
+          const C_his_M = base_mM / 1000;
+          const HisH_M = C_his_M * H_act / (H_act + Ka_His);
+          const AcO_M = Math.max(0, H_conc + HisH_M - OH_conc);
+          const C_ac_M = AcO_M * (H_act + Ka_Ac) / Ka_Ac;
+
+          estAc_mM = C_ac_M * 1000;
+          acid_mM = estAc_mM;
+          totalI_mM = I_M * 1000;
+          diagnostics = { type: '17run_coupled', ...diag };
+        }
+      } else {
+        // Spreadsheet linear calibration model (Logic 0)
+        const diag = computeSpreadsheetApparentPka(buf, tempC, excSum, useCal);
+        pKa_app = diag.pKa_app;
+        const ratio = Math.pow(10, (targetPh - pKa_app) / diag.slope);
+        acid_mM = totalBuf_mM / (1 + ratio);
+        base_mM = totalBuf_mM - acid_mM;
+        totalI_mM = (Math.max(acid_mM, base_mM) + excSum.excIonicStrength_M * 1000);
+        diagnostics = diag;
+      }
+
+      const predCond = estimateConductivity(buf, acid_mM, base_mM, tempC, excSum, useCal);
+      return { acid_mM, base_mM, totalI_mM, pKa_app, predCond, diagnostics };
+    }
+
+    /**
+     * MODE B SOLVER: Given Actual Acid (mM) and Base (mM), predict pH and Conductivity
+     */
+    function solveModeB_ActualConcs(buf, acid_mM, base_mM, tempC, excSum, useCal = true) {
+      let predPh = buf.defaultPh;
+      let totalBuf_mM = acid_mM + base_mM;
+      let totalI_mM = excSum.excIonicStrength_M * 1000;
+      let pKa_app = buf.pKa25;
+      let diagnostics = {};
+
+      if (buf.engineType === '17run_dh') {
+        const safeAcid = Math.max(1e-6, acid_mM);
+        const safeBase = Math.max(1e-6, base_mM);
+        totalBuf_mM = acid_mM + base_mM;
+        const I_M = (acid_mM / 1000) + excSum.excIonicStrength_M;
+        const diag = computeHisApparentPka(buf, I_M, tempC, excSum, useCal);
+        pKa_app = diag.pKaHis_app;
+        predPh = pKa_app + Math.log10(safeBase / safeAcid);
+        totalI_mM = I_M * 1000;
+        diagnostics = { type: '17run_dh', ...diag };
+      } else if (buf.engineType === '17run_coupled') {
+        totalBuf_mM = base_mM;
+        const I_M = (Math.min(acid_mM, base_mM) / 1000) + excSum.excIonicStrength_M;
+        const diag = computeHisApparentPka(buf, I_M, tempC, excSum, useCal);
+        pKa_app = diag.pKaHis_app;
+
+        const C_his_M = Math.max(1e-7, base_mM / 1000);
+        const C_ac_M = Math.max(0, acid_mM / 1000);
+        const Ka_His = Math.pow(10, -diag.pKaHis_app);
+        const Ka_Ac = Math.pow(10, -diag.pKaAc_app);
+
+        // Bisection root finder for [H+] + [HisH+] - [OH-] - [AcO-] = 0
+        let lo = 2.0, hi = 11.5;
+        for (let iter = 0; iter < 55; iter++) {
+          const mid = 0.5 * (lo + hi);
+          const H_a = Math.pow(10, -mid);
+          const H_c = H_a / diag.gamma1;
+          const OH_c = (KW / H_a) / diag.gamma1;
+          const HisH = C_his_M * H_a / (H_a + Ka_His);
+          const AcO = C_ac_M * Ka_Ac / (H_a + Ka_Ac);
+          const netCharge = H_c + HisH - OH_c - AcO;
+          if (netCharge > 0) lo = mid;
+          else hi = mid;
+        }
+        predPh = 0.5 * (lo + hi);
+        totalI_mM = I_M * 1000;
+        diagnostics = { type: '17run_coupled', ...diag };
+      } else {
+        const safeAcid = Math.max(1e-6, acid_mM);
+        const safeBase = Math.max(1e-6, base_mM);
+        totalBuf_mM = acid_mM + base_mM;
+        const diag = computeSpreadsheetApparentPka(buf, tempC, excSum, useCal);
+        pKa_app = diag.pKa_app;
+        predPh = pKa_app + diag.slope * Math.log10(safeBase / safeAcid);
+        totalI_mM = Math.max(acid_mM, base_mM) + excSum.excIonicStrength_M * 1000;
+        diagnostics = diag;
+      }
+
+      const predCond = estimateConductivity(buf, acid_mM, base_mM, tempC, excSum, useCal);
+      return { predPh, totalBuf_mM, totalI_mM, pKa_app, predCond, diagnostics };
+    }
+
+    // =========================================================================
+    // 3B. EXPERIMENTAL DATA CALIBRATION ENGINE
+    // =========================================================================
+
+    function recomputeCalibrationOffsets() {
+      const grouped = {};
+      state.calibrationPoints.forEach(pt => {
+        if (!pt.active) return;
+        const buf = getBufferObj(pt.sys);
+        const acid_mM = ((pt.acidW / buf.acidMW) / pt.vol) * 1000;
+        const base_mM = ((pt.baseW / buf.baseMW) / pt.vol) * 1000;
+        const excSum = summarizeExcipients(pt.exc);
+
+        // Evaluate baseline uncalibrated model (useCal = false)
+        const baseRes = solveModeB_ActualConcs(buf, acid_mM, base_mM, pt.temp || 21.0, excSum, false);
+        const slope = buf.slope || 1.0;
+        const dPka = (pt.pH - baseRes.predPh) / slope;
+
+        if (!grouped[pt.sys]) {
+          grouped[pt.sys] = { sumDeltaPka: 0, count: 0, sumMeasCond: 0, sumPredCond: 0, condCount: 0 };
+        }
+        grouped[pt.sys].sumDeltaPka += dPka;
+        grouped[pt.sys].count += 1;
+
+        if (pt.cond !== null && !isNaN(pt.cond) && pt.cond > 0 && baseRes.predCond > 0) {
+          grouped[pt.sys].sumMeasCond += pt.cond;
+          grouped[pt.sys].sumPredCond += baseRes.predCond;
+          grouped[pt.sys].condCount += 1;
+        }
+      });
+
+      const nextOffsets = {};
+      Object.keys(grouped).forEach(sysId => {
+        const g = grouped[sysId];
+        nextOffsets[sysId] = {
+          deltaPka: g.count > 0 ? g.sumDeltaPka / g.count : 0,
+          condScale: (g.condCount > 0 && g.sumPredCond > 0) ? (g.sumMeasCond / g.sumPredCond) : 1.0,
+          count: g.count
+        };
+      });
+      state.calOffsets = nextOffsets;
+    }
+
+    function renderCalibrationWorkbench() {
+      const summaryEl = document.getElementById('cal-summary-cards');
+      const keys = Object.keys(state.calOffsets);
+
+      if (keys.length === 0) {
+        summaryEl.innerHTML = `<div class="col-span-2 text-slate-400 py-2">目前未啟用任何實測校正點，系統使用內建原始基準參數。</div>`;
+      } else {
+        summaryEl.innerHTML = keys.map(sysId => {
+          const info = state.calOffsets[sysId];
+          const sign = info.deltaPka >= 0 ? '+' : '';
+          return `
+            <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 flex items-center justify-between">
+              <div>
+                <div class="font-sans font-bold text-slate-800">${sysId}</div>
+                <div class="text-[11px] text-slate-500">已納入 ${info.count} 筆有效實測點</div>
+              </div>
+              <div class="text-right">
+                <div class="font-bold text-brand-700">ΔpK<sub>a,cal</sub> = ${sign}${info.deltaPka.toFixed(4)}</div>
+                <div class="text-[11px] text-emerald-700">Cond. 比例係數 = ${info.condScale.toFixed(3)}×</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const tbody = document.getElementById('cal-points-tbody');
+      tbody.innerHTML = state.calibrationPoints.map((pt, idx) => {
+        const buf = getBufferObj(pt.sys);
+        const acid_mM = ((pt.acidW / buf.acidMW) / pt.vol) * 1000;
+        const base_mM = ((pt.baseW / buf.baseMW) / pt.vol) * 1000;
+        const excSum = summarizeExcipients(pt.exc);
+        const calRes = solveModeB_ActualConcs(buf, acid_mM, base_mM, pt.temp || 21.0, excSum, true);
+        const excLabel = pt.exc.length > 0
+          ? pt.exc.map(x => `${getExcipientObj(x.id).name} ${x.val}`).join(', ')
+          : '無賦形劑';
+
+        return `
+          <tr class="${pt.active ? 'bg-white' : 'bg-slate-50 opacity-60'}">
+            <td class="py-2 px-3 text-center">
+              <input type="checkbox" ${pt.active ? 'checked' : ''} onchange="toggleCalPoint(${idx})" class="rounded accent-emerald-600 cursor-pointer" />
+            </td>
+            <td class="py-2 px-2.5 font-sans">
+              <span class="px-1.5 py-0.5 text-[10px] font-mono rounded ${pt.locked ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800'} mr-1">${pt.tag || pt.id}</span>
+              <span class="font-semibold text-slate-800">${pt.sys}</span>
+            </td>
+            <td class="py-2 px-2 text-right">${(pt.temp || 21).toFixed(1)}°C</td>
+            <td class="py-2 px-2.5 font-sans text-slate-600 truncate max-w-[140px]" title="${excLabel}">${excLabel}</td>
+            <td class="py-2 px-2 text-right font-bold text-slate-800">${pt.pH.toFixed(3)}</td>
+            <td class="py-2 px-2 text-right text-brand-700 font-semibold">${calRes.predPh.toFixed(3)}</td>
+            <td class="py-2 px-2 text-right font-bold text-emerald-800">${pt.cond !== null && !isNaN(pt.cond) ? pt.cond.toFixed(3) : '—'}</td>
+            <td class="py-2 px-2 text-right text-emerald-700">${calRes.predCond.toFixed(3)}</td>
+            <td class="py-2 px-2 text-center">
+              ${pt.locked ? '<span class="text-[10px] text-slate-400">基準</span>' : `<button type="button" onclick="deleteCalPoint(${idx})" class="text-rose-500 hover:text-rose-700 font-bold">×</button>`}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function toggleCalPoint(idx) {
+      state.calibrationPoints[idx].active = !state.calibrationPoints[idx].active;
+      recomputeCalibrationOffsets();
+      renderCalibrationWorkbench();
+      initDropdownAndMasterTables();
+      recalculate();
+    }
+
+    function deleteCalPoint(idx) {
+      state.calibrationPoints.splice(idx, 1);
+      recomputeCalibrationOffsets();
+      renderCalibrationWorkbench();
+      initDropdownAndMasterTables();
+      recalculate();
+      showToast('已移除自訂校正樣本');
+    }
+
+    function resetCalibrationTo21CBaseline() {
+      state.calibrationPoints = JSON.parse(JSON.stringify(PRECISION_21C_RUNS));
+      recomputeCalibrationOffsets();
+      renderCalibrationWorkbench();
+      initDropdownAndMasterTables();
+      recalculate();
+      showToast('已重設為 21°C 三筆四位數精秤基準');
+    }
+
+    function fillCalibrationFromCurrentCalc() {
+      if (!state.lastResult) return;
+      const r = state.lastResult;
+      document.getElementById('cal-sys').value = r.buf.id;
+      document.getElementById('cal-temp').value = r.tempC.toFixed(1);
+      document.getElementById('cal-vol').value = r.vol_L;
+      document.getElementById('cal-acid-w').value = r.rows[0].grams.toFixed(4);
+      document.getElementById('cal-base-w').value = r.rows[1].grams.toFixed(4);
+
+      const ex1 = state.activeExcipients[0];
+      const ex2 = state.activeExcipients[1];
+      document.getElementById('cal-exc1-id').value = ex1 ? ex1.id : '';
+      document.getElementById('cal-exc1-val').value = ex1 ? ex1.val : 0;
+      document.getElementById('cal-exc2-id').value = ex2 ? ex2.id : '';
+      document.getElementById('cal-exc2-val').value = ex2 ? ex2.val : 0;
+      showToast('已從配方計算機帶入當前組分與重量');
+    }
+
+    function addUserCalibrationPoint() {
+      const sys = document.getElementById('cal-sys').value;
+      const temp = parseFloat(document.getElementById('cal-temp').value) || 21.0;
+      const vol = parseFloat(document.getElementById('cal-vol').value) || 0.1;
+      const acidW = parseFloat(document.getElementById('cal-acid-w').value) || 0;
+      const baseW = parseFloat(document.getElementById('cal-base-w').value) || 0;
+      const measPh = parseFloat(document.getElementById('cal-meas-ph').value);
+      const measCondRaw = document.getElementById('cal-meas-cond').value;
+      const measCond = measCondRaw !== '' ? parseFloat(measCondRaw) : null;
+
+      if (isNaN(measPh) || measPh < 1 || measPh > 14) {
+        showToast('請輸入有效的實測 pH 數值', 'warn');
+        return;
+      }
+
+      const exc = [];
+      const ex1Id = document.getElementById('cal-exc1-id').value;
+      const ex1Val = parseFloat(document.getElementById('cal-exc1-val').value) || 0;
+      if (ex1Id && ex1Val > 0) exc.push({ id: ex1Id, val: ex1Val });
+
+      const ex2Id = document.getElementById('cal-exc2-id').value;
+      const ex2Val = parseFloat(document.getElementById('cal-exc2-val').value) || 0;
+      if (ex2Id && ex2Val > 0) exc.push({ id: ex2Id, val: ex2Val });
+
+      const userNum = state.calibrationPoints.filter(p => !p.locked).length + 1;
+      state.calibrationPoints.push({
+        id: `U${userNum}`,
+        tag: `實測 #${userNum}`,
+        sys,
+        temp,
+        vol,
+        conc: 0,
+        acidW,
+        baseW,
+        exc,
+        pH: measPh,
+        cond: measCond,
+        active: true,
+        locked: false
+      });
+
+      recomputeCalibrationOffsets();
+      renderCalibrationWorkbench();
+      initDropdownAndMasterTables();
+      recalculate();
+      showToast(`已新增實測校正點（${sys}, pH ${measPh.toFixed(3)}）並更新全系統參數！`);
+    }
+
+    // =========================================================================
+    // 4. UI CONTROLS & EXCIPIENT BUILDER
+    // =========================================================================
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const bgClass = type === 'success' ? 'bg-slate-900 text-white border-slate-700' : 'bg-amber-600 text-white border-amber-500';
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg border text-xs font-medium flex items-center gap-2 transition-all transform translate-y-2 opacity-0 ${bgClass}`;
+      el.innerHTML = `<span>${msg}</span>`;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function switchMainView(view) {
+      state.mainView = view;
+      const vCalc = document.getElementById('view-calc');
+      const vCal = document.getElementById('view-cal');
+      const vDb = document.getElementById('view-db');
+      const navCalc = document.getElementById('nav-calc');
+      const navCal = document.getElementById('nav-cal');
+      const navDb = document.getElementById('nav-db');
+      const modeGroup = document.getElementById('mode-switcher-group');
+
+      vCalc.classList.toggle('hidden', view !== 'calc');
+      vCal.classList.toggle('hidden', view !== 'cal');
+      vDb.classList.toggle('hidden', view !== 'db');
+      modeGroup.classList.toggle('hidden', view !== 'calc');
+
+      const activeBtn = 'px-3 py-1.5 rounded-lg bg-slate-700 text-white shadow transition-all';
+      const inactiveBtn = 'px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition-all';
+
+      navCalc.className = view === 'calc' ? activeBtn : inactiveBtn;
+      navCal.className = (view === 'cal' ? activeBtn : inactiveBtn) + ' flex items-center gap-1.5';
+      navDb.className = view === 'db' ? activeBtn : inactiveBtn;
+
+      if (view === 'cal') renderCalibrationWorkbench();
+    }
+
+    function setCalcMode(mode) {
+      state.calcMode = mode;
+      const btnA = document.getElementById('btn-mode-target');
+      const btnB = document.getElementById('btn-mode-actual');
+      const panelA = document.getElementById('panel-mode-target');
+      const panelB = document.getElementById('panel-mode-actual');
+
+      if (mode === 'target') {
+        btnA.className = 'px-3 py-1.5 rounded-lg bg-brand-600 text-white shadow transition-all';
+        btnB.className = 'px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition-all';
+        panelA.classList.remove('hidden');
+        panelB.classList.add('hidden');
+      } else {
+        btnB.className = 'px-3 py-1.5 rounded-lg bg-amber-600 text-white shadow transition-all';
+        btnA.className = 'px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition-all';
+        panelB.classList.remove('hidden');
+        panelA.classList.add('hidden');
+        updateModeBLabels();
+      }
+      recalculate();
+    }
+
+    function onBufferChange(bufferId, preservePh = false) {
+      state.bufferId = bufferId;
+      document.getElementById('select-buffer').value = bufferId;
+      const buf = getBufferObj(bufferId);
+
+      // Update badge & chemical info box
+      const pill = document.getElementById('engine-pill');
+      if (buf.engineType.startsWith('17run')) {
+        pill.textContent = buf.engineBadge;
+        pill.className = 'px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-indigo-100 text-indigo-800';
+      } else {
+        pill.textContent = buf.engineBadge;
+        pill.className = 'px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-teal-100 text-teal-800';
+      }
+
+      document.getElementById('buffer-chem-summary').innerHTML = `
+        <div>
+          <span class="text-slate-400 block text-[10px]">Acid Form (MW ${buf.acidMW})</span>
+          <span class="font-semibold text-slate-800 truncate block" title="${buf.acidName}">${buf.acidName}</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">Base Form (MW ${buf.baseMW})</span>
+          <span class="font-semibold text-slate-800 truncate block" title="${buf.baseName}">${buf.baseName}</span>
+        </div>
+      `;
+
+      document.getElementById('lbl-optimal-range').textContent = `建議區間: pH ${buf.optRange[0].toFixed(1)} – ${buf.optRange[1].toFixed(1)}`;
+
+      if (!preservePh) {
+        document.getElementById('input-target-ph').value = buf.defaultPh.toFixed(2);
+        document.getElementById('slider-target-ph').value = buf.defaultPh;
+        document.getElementById('input-ref-target-ph').value = buf.defaultPh.toFixed(2);
+      }
+
+      updateModeBLabels();
+      recalculate();
+    }
+
+    function updateModeBLabels() {
+      const buf = getBufferObj(state.bufferId);
+      document.getElementById('lbl-actual-acid').textContent = `實秤 ${buf.acidName} (g)`;
+      document.getElementById('lbl-actual-base').textContent = `實秤 ${buf.baseName} (g)`;
+    }
+
+    function applyStockFactor(factor) {
+      if (state.stockMultiplier === factor) return;
+      const ratio = factor / state.stockMultiplier;
+      state.stockMultiplier = factor;
+
+      [1, 5, 10].forEach(f => {
+        const btn = document.getElementById(`btn-stock-${f}`);
+        btn.className = f === factor
+          ? 'px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md bg-brand-600 text-white transition'
+          : 'px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md bg-slate-200 text-slate-700 hover:bg-slate-300 transition';
+      });
+
+      const concEl = document.getElementById('input-buf-conc');
+      concEl.value = +(parseFloat(concEl.value || 20) * ratio).toFixed(2);
+
+      state.activeExcipients.forEach(item => {
+        item.val = +(parseFloat(item.val || 0) * ratio).toFixed(4);
+      });
+      renderExcipientRows();
+      recalculate();
+      showToast(`已切換為 ${factor}× ${factor > 1 ? '濃縮母液 (Stock)' : '工作液'} 濃度倍率`);
+    }
+
+    function setQuickVol(v) {
+      document.getElementById('input-vol').value = v;
+      recalculate();
+    }
+
+    function setQuickTemp(t) {
+      document.getElementById('input-temp').value = t.toFixed(1);
+      recalculate();
+    }
+
+    function syncPhFromSlider(val) {
+      document.getElementById('input-target-ph').value = parseFloat(val).toFixed(2);
+      recalculate();
+    }
+
+    function syncPhFromInput(val) {
+      const num = parseFloat(val);
+      if (!isNaN(num)) {
+        document.getElementById('slider-target-ph').value = Math.min(11.5, Math.max(3.0, num));
+      }
+      recalculate();
+    }
+
+    function copyTheoreticalToActual() {
+      if (!state.lastResult || state.lastResult.rows.length < 2) return;
+      document.getElementById('input-actual-acid').value = state.lastResult.rows[0].grams.toFixed(4);
+      document.getElementById('input-actual-base').value = state.lastResult.rows[1].grams.toFixed(4);
+      recalculate();
+      showToast('已帶入模式 A 理論秤重');
+    }
+
+    // --- Dynamic Excipient Builder Functions ---
+
+    function addExcipientRow(excId = 'arghcl', customVal = null) {
+      if (state.activeExcipients.length >= 6) {
+        showToast('單一配方最多支援 6 項賦形劑欄位', 'warn');
+        return;
+      }
+      const excObj = getExcipientObj(excId);
+      state.activeExcipients.push({
+        uid: nextExcUid++,
+        id: excObj.id,
+        val: customVal !== null ? customVal : excObj.defaultVal * state.stockMultiplier
+      });
+      renderExcipientRows();
+      recalculate();
+    }
+
+    function removeExcipientRow(uid) {
+      state.activeExcipients = state.activeExcipients.filter(item => item.uid !== uid);
+      renderExcipientRows();
+      recalculate();
+    }
+
+    function changeExcipientType(uid, newExcId) {
+      const item = state.activeExcipients.find(x => x.uid === uid);
+      if (!item) return;
+      const excObj = getExcipientObj(newExcId);
+      item.id = newExcId;
+      item.val = excObj.defaultVal * state.stockMultiplier;
+      renderExcipientRows();
+      recalculate();
+    }
+
+    function updateExcipientVal(uid, newVal) {
+      const item = state.activeExcipients.find(x => x.uid === uid);
+      if (!item) return;
+      item.val = parseFloat(newVal) || 0;
+      recalculate();
+    }
+
+    function addEquimolarArgGlu() {
+      // Remove existing arg/glu if any, then add 100 mM Arginine + 100 mM Glutamic acid
+      state.activeExcipients = state.activeExcipients.filter(x => x.id !== 'arg' && x.id !== 'glu');
+      if (state.activeExcipients.length > 4) {
+        state.activeExcipients = state.activeExcipients.slice(0, 4);
+      }
+      const conc = 100 * state.stockMultiplier;
+      state.activeExcipients.push({ uid: nextExcUid++, id: 'arg', val: conc });
+      state.activeExcipients.push({ uid: nextExcUid++, id: 'glu', val: conc });
+      renderExcipientRows();
+      recalculate();
+      showToast(`已加入等莫耳 L-Arginine (${conc} mM) + L-Glutamic acid (${conc} mM)`);
+    }
+
+    function clearAllExcipients() {
+      state.activeExcipients = [];
+      renderExcipientRows();
+      recalculate();
+      showToast('已清空所有賦形劑');
+    }
+
+    function renderExcipientRows() {
+      const container = document.getElementById('excipient-rows-container');
+      const addBtn = document.getElementById('btn-add-excipient');
+      addBtn.disabled = state.activeExcipients.length >= 6;
+      addBtn.classList.toggle('opacity-50', state.activeExcipients.length >= 6);
+
+      if (state.activeExcipients.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-4 px-3 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">
+            尚未加入任何賦形劑（純緩衝液系統）。點擊下方按鈕可從 13 種賦形劑中選取添加。
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.activeExcipients.map((item, idx) => {
+        const excObj = getExcipientObj(item.id);
+        const optionsHtml = EXCIPIENTS_DB.map(e =>
+          `<option value="${e.id}" ${e.id === item.id ? 'selected' : ''}>${e.name} (MW ${e.mw})</option>`
+        ).join('');
+
+        const stepAttr = excObj.unit === '% w/v' ? '0.005' : '1';
+
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2">
+            <span class="text-[11px] font-mono font-bold text-slate-400 w-4 shrink-0">#${idx + 1}</span>
+            <div class="flex-1 min-w-0">
+              <select onchange="changeExcipientType(${item.uid}, this.value)"
+                class="w-full text-xs font-semibold text-slate-800 bg-white px-2.5 py-1.5 rounded-lg border border-slate-300 focus:border-brand-500 outline-none">
+                ${optionsHtml}
+              </select>
+              <div class="text-[10px] text-slate-500 mt-0.5 truncate">${excObj.desc}</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <input type="number" step="${stepAttr}" min="0" value="${item.val}"
+                oninput="updateExcipientVal(${item.uid}, this.value)"
+                class="w-20 font-mono text-xs text-right font-semibold px-2 py-1.5 rounded-lg border border-slate-300 bg-white focus:border-brand-500 outline-none" />
+              <span class="text-[11px] font-mono font-semibold text-slate-600 w-10">${excObj.unit}</span>
+            </div>
+            <button type="button" onclick="removeExcipientRow(${item.uid})" title="移除此賦形劑"
+              class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 5. MAIN RECALCULATION & RENDERING PIPELINE
+    // =========================================================================
+
+    function recalculate() {
+      const buf = getBufferObj(state.bufferId);
+      const vol_L = Math.max(0.001, parseFloat(document.getElementById('input-vol').value) || 1.0);
+      const tempC = parseFloat(document.getElementById('input-temp').value) || 25.0;
+      const excSum = summarizeExcipients(state.activeExcipients);
+
+      let displayPh = buf.defaultPh;
+      let acid_mM = 0;
+      let base_mM = 0;
+      let totalBuf_mM = 0;
+      let totalI_mM = 0;
+      let pKa_app = buf.pKa25;
+      let predCond = 0;
+      let diagnostics = null;
+      let phDeviation = null;
+
+      if (state.calcMode === 'target') {
+        displayPh = Math.min(13.5, Math.max(1.5, parseFloat(document.getElementById('input-target-ph').value) || buf.defaultPh));
+        totalBuf_mM = Math.max(0.1, parseFloat(document.getElementById('input-buf-conc').value) || 20);
+        const resA = solveModeA_TargetPh(buf, displayPh, totalBuf_mM, tempC, excSum, true);
+
+        acid_mM = resA.acid_mM;
+        base_mM = resA.base_mM;
+        totalI_mM = resA.totalI_mM;
+        pKa_app = resA.pKa_app;
+        predCond = resA.predCond;
+        diagnostics = resA.diagnostics;
+      } else {
+        // Mode B: Actual Weights -> Predicted pH
+        const actualAcidG = Math.max(0, parseFloat(document.getElementById('input-actual-acid').value) || 0);
+        const actualBaseG = Math.max(0, parseFloat(document.getElementById('input-actual-base').value) || 0);
+        acid_mM = ((actualAcidG / buf.acidMW) / vol_L) * 1000;
+        base_mM = ((actualBaseG / buf.baseMW) / vol_L) * 1000;
+
+        const resB = solveModeB_ActualConcs(buf, acid_mM, base_mM, tempC, excSum, true);
+        displayPh = resB.predPh;
+        totalBuf_mM = resB.totalBuf_mM;
+        totalI_mM = resB.totalI_mM;
+        pKa_app = resB.pKa_app;
+        predCond = resB.predCond;
+        diagnostics = resB.diagnostics;
+
+        const refTarget = parseFloat(document.getElementById('input-ref-target-ph').value);
+        if (!isNaN(refTarget)) {
+          phDeviation = displayPh - refTarget;
+        }
+      }
+
+      // Build Recipe Table Rows
+      const rows = [];
+
+      // 1. Acid Component
+      const gAcid = (acid_mM / 1000) * vol_L * buf.acidMW;
+      const mlAcid = buf.acidDensity ? (gAcid / buf.acidDensity) : null;
+      const practicalAcid = mlAcid !== null
+        ? `${gAcid < 1 ? gAcid.toFixed(3) : gAcid.toFixed(2)} g (${mlAcid < 1 ? mlAcid.toFixed(3) : mlAcid.toFixed(2)} mL)`
+        : `${gAcid < 1 ? gAcid.toFixed(3) : gAcid.toFixed(2)} g`;
+      const osmAcid = buf.id === 'His/HCl' ? (2 * acid_mM) : acid_mM; // HisH+ + Cl- vs Acetic acid
+
+      rows.push({
+        role: 'Acid',
+        roleBadge: 'bg-rose-50 text-rose-700 border-rose-200',
+        name: buf.acidName,
+        mw: buf.acidMW.toFixed(2),
+        concDisplay: `${acid_mM.toFixed(2)} mM`,
+        grams: gAcid,
+        practical: practicalAcid,
+        osm: osmAcid
+      });
+
+      // 2. Base Component
+      const gBase = (base_mM / 1000) * vol_L * buf.baseMW;
+      const osmBase = (buf.id === 'Citrate/Na') ? (4 * base_mM)
+                    : (buf.id === 'Sodium phosphate' || buf.id === 'Potassium Phosphate' || buf.id === 'Succinate' || buf.id === 'Carbonate') ? (3 * base_mM)
+                    : (buf.id === 'Sodium acetate' || buf.id === 'Glutamate') ? (2 * base_mM)
+                    : base_mM; // L-Histidine or Tris base neutral base
+
+      rows.push({
+        role: 'Base',
+        roleBadge: 'bg-sky-50 text-sky-700 border-sky-200',
+        name: buf.baseName,
+        mw: buf.baseMW.toFixed(2),
+        concDisplay: `${base_mM.toFixed(2)} mM`,
+        grams: gBase,
+        practical: `${gBase < 1 ? gBase.toFixed(3) : gBase.toFixed(2)} g`,
+        osm: osmBase
+      });
+
+      // 3. Excipients
+      let totalOsm = osmAcid + osmBase;
+      state.activeExcipients.forEach(item => {
+        const val = Math.max(0, parseFloat(item.val) || 0);
+        if (val <= 0) return;
+        const excObj = getExcipientObj(item.id);
+
+        let gExc = 0;
+        let mM_equiv = 0;
+        let concDisplay = '';
+        let practicalStr = '';
+
+        if (excObj.unit === '% w/v') {
+          // 1% w/v = 10 mg/mL = 10 g/L
+          gExc = val * 10 * vol_L;
+          mM_equiv = ((gExc / excObj.mw) / vol_L) * 1000;
+          concDisplay = `${val.toFixed(3)} % w/v`;
+          if (excObj.density) {
+            const mlExc = gExc / excObj.density;
+            practicalStr = `${gExc < 1 ? gExc.toFixed(3) : gExc.toFixed(2)} g (${mlExc < 1 ? mlExc.toFixed(3) : mlExc.toFixed(2)} mL)`;
+          } else {
+            practicalStr = `${gExc < 1 ? gExc.toFixed(3) : gExc.toFixed(2)} g`;
+          }
+        } else {
+          mM_equiv = val;
+          gExc = (val / 1000) * vol_L * excObj.mw;
+          concDisplay = `${val.toFixed(2)} mM`;
+          practicalStr = `${gExc < 1 ? gExc.toFixed(3) : gExc.toFixed(2)} g`;
+        }
+
+        const particleMult = excObj.ionicCharge === 2 ? 3 : (excObj.ionicCharge === 1 ? 2 : 1);
+        const osmContrib = mM_equiv * particleMult * excObj.osmCoeff;
+        totalOsm += osmContrib;
+
+        rows.push({
+          role: 'Excipient',
+          roleBadge: 'bg-teal-50 text-teal-700 border-teal-200',
+          name: excObj.name,
+          mw: excObj.mw.toFixed(2),
+          mwNum: excObj.mw,
+          mM_val: mM_equiv,
+          mgPerMl: (mM_equiv * excObj.mw) / 1000,
+          isSurfactant: excObj.unit === '% w/v',
+          concDisplay,
+          grams: gExc,
+          practical: practicalStr,
+          osm: osmContrib
+        });
+      });
+
+      // Also store numeric MW/mM/mgPerMl on Acid & Base rows for exact Excel export
+      rows[0].mwNum = buf.acidMW;
+      rows[0].mM_val = acid_mM;
+      rows[0].mgPerMl = (acid_mM * buf.acidMW) / 1000;
+
+      rows[1].mwNum = buf.baseMW;
+      rows[1].mM_val = base_mM;
+      rows[1].mgPerMl = (base_mM * buf.baseMW) / 1000;
+
+      state.lastResult = {
+        buf,
+        vol_L,
+        tempC,
+        displayPh,
+        acid_mM,
+        base_mM,
+        totalBuf_mM,
+        totalI_mM,
+        pKa_app,
+        predCond,
+        totalOsm,
+        diagnostics,
+        rows
+      };
+
+      renderDashboard(state.lastResult, phDeviation);
+    }
+
+    function renderDashboard(res, phDeviation) {
+      const { buf, diagnostics } = res;
+
+      // KPI 1: pH
+      const kpiPhLabel = document.getElementById('kpi-ph-label');
+      const kpiPhVal = document.getElementById('kpi-ph-val');
+      const kpiPhSub = document.getElementById('kpi-ph-sub');
+      const ratioStr = res.acid_mM > 0 ? (res.base_mM / res.acid_mM).toFixed(2) : '∞';
+
+      if (state.calcMode === 'target') {
+        kpiPhLabel.textContent = '目標配製 pH';
+        kpiPhVal.textContent = res.displayPh.toFixed(2);
+        kpiPhVal.className = 'text-2xl font-mono font-bold text-brand-700 mt-1 tabular-nums';
+        kpiPhSub.textContent = `Base/Acid = ${ratioStr}`;
+      } else {
+        kpiPhLabel.textContent = '模型預測 pH';
+        kpiPhVal.textContent = res.displayPh.toFixed(2);
+        kpiPhVal.className = 'text-2xl font-mono font-bold text-amber-600 mt-1 tabular-nums';
+        if (phDeviation !== null) {
+          const sign = phDeviation >= 0 ? '+' : '';
+          kpiPhSub.textContent = `ΔpH = ${sign}${phDeviation.toFixed(3)} · Base/Acid ${ratioStr}`;
+        } else {
+          kpiPhSub.textContent = `Base/Acid = ${ratioStr}`;
+        }
+      }
+
+      // KPI 2: Apparent pKa
+      document.getElementById('kpi-pka-val').textContent = res.pKa_app.toFixed(3);
+      const pkaAtT = buf.pKa25 + (res.tempC - 25.0) * buf.dpKa_dT;
+      document.getElementById('kpi-pka-sub').innerHTML = `pK<sub>a0</sub>(${res.tempC.toFixed(0)}°C) = ${pkaAtT.toFixed(3)}`;
+
+      // KPI 3: Predicted Conductivity Reference (mS/cm)
+      document.getElementById('kpi-cond-val').innerHTML = `${res.predCond.toFixed(2)} <span class="text-xs font-normal text-emerald-600">mS/cm</span>`;
+      const calInfo = state.calOffsets[buf.id];
+      document.getElementById('kpi-cond-sub').textContent = calInfo
+        ? `${res.tempC.toFixed(1)}°C · 已校準 (${calInfo.count}筆)`
+        : `${res.tempC.toFixed(1)}°C 參考估算`;
+
+      // KPI 4: Ionic Strength
+      document.getElementById('kpi-is-val').innerHTML = `${res.totalI_mM.toFixed(1)} <span class="text-xs font-normal text-slate-500">mM</span>`;
+      if (diagnostics.gamma1) {
+        document.getElementById('kpi-is-sub').textContent = `γ₁ = ${diagnostics.gamma1.toFixed(3)}`;
+      } else {
+        document.getElementById('kpi-is-sub').textContent = `Slope = ${diagnostics.slope}`;
+      }
+
+      // KPI 4: Osmolality
+      const osmInt = Math.round(res.totalOsm);
+      document.getElementById('kpi-osm-val').innerHTML = `${osmInt} <span class="text-xs font-normal text-slate-500">mOsm</span>`;
+      const osmTag = document.getElementById('kpi-osm-tag');
+      if (osmInt >= 260 && osmInt <= 330) {
+        osmTag.textContent = '等張區間 (Isotonic)';
+        osmTag.className = 'text-[11px] font-mono mt-0.5 text-emerald-600 font-semibold';
+      } else if (osmInt < 260) {
+        osmTag.textContent = '低張 (Hypotonic)';
+        osmTag.className = 'text-[11px] font-mono mt-0.5 text-slate-500';
+      } else {
+        osmTag.textContent = osmInt > 600 ? '高張 / 濃縮母液' : '高張 (Hypertonic)';
+        osmTag.className = 'text-[11px] font-mono mt-0.5 text-amber-600 font-semibold';
+      }
+
+      // Alert Banner
+      const alertBox = document.getElementById('alert-box');
+      const minGrams = Math.min(...res.rows.map(r => r.grams));
+      if (res.displayPh < buf.optRange[0] || res.displayPh > buf.optRange[1]) {
+        alertBox.className = 'rounded-2xl p-3.5 border text-xs flex items-start gap-2.5 bg-amber-50 border-amber-200 text-amber-900';
+        alertBox.innerHTML = `<span class="font-bold shrink-0">⚠️ 緩衝區間提醒：</span><span>目前 pH (${res.displayPh.toFixed(2)}) 超出 <b>${buf.name}</b> 的建議有效緩衝區間 (pH ${buf.optRange[0]}–${buf.optRange[1]})，緩衝容量較低，配製時請留意微量酸鹼漂移。</span>`;
+        alertBox.classList.remove('hidden');
+      } else if (minGrams > 0 && minGrams < 0.1) {
+        alertBox.className = 'rounded-2xl p-3.5 border text-xs flex items-start gap-2.5 bg-indigo-50 border-indigo-200 text-indigo-900';
+        alertBox.innerHTML = `<span class="font-bold shrink-0">💡 微量秤重提示：</span><span>最小組分秤重為 <b>${minGrams.toFixed(4)} g</b>。建議使用四位數分析天平 (0.1 mg) 或先配製 10× 濃縮母液再進行稀釋。</span>`;
+        alertBox.classList.remove('hidden');
+      } else {
+        alertBox.classList.add('hidden');
+      }
+
+      // Recipe Header & Table
+      document.getElementById('badge-system').textContent = buf.name;
+      document.getElementById('recipe-subtitle').textContent = `配製總體積：${res.vol_L.toFixed(2)} L · 配製溫度：${res.tempC.toFixed(1)} °C · 最終以 WFI 定容至刻度線`;
+
+      document.getElementById('recipe-tbody').innerHTML = res.rows.map(r => `
+        <tr class="hover:bg-slate-50/80 transition-colors">
+          <td class="py-2.5 px-4 font-sans">
+            <span class="inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold rounded border mr-1.5 ${r.roleBadge}">${r.role}</span>
+            <span class="font-semibold text-slate-800">${r.name}</span>
+          </td>
+          <td class="py-2.5 px-2.5 text-right text-slate-500">${r.mw}</td>
+          <td class="py-2.5 px-2.5 text-right text-slate-700">${r.concDisplay}</td>
+          <td class="py-2.5 px-2.5 text-right text-slate-600">${r.grams.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right font-bold text-brand-800 bg-brand-50/30">${r.practical}</td>
+          <td class="py-2.5 px-3 text-right text-slate-500">${Math.round(r.osm)} mOsm</td>
+        </tr>
+      `).join('');
+
+      // Diagnostics Panel
+      const diagBadge = document.getElementById('diag-engine-badge');
+      const diagGrid = document.getElementById('diag-cards-grid');
+      const diagNote = document.getElementById('diag-formula-note');
+
+      if (diagnostics.type === '17run_dh' || diagnostics.type === '17run_coupled') {
+        diagBadge.textContent = diagnostics.type === '17run_dh'
+          ? 'Engine: 21°C 精秤校準 (Debye-Hückel)'
+          : 'Engine: 17 筆實驗擬合 (雙緩衝電荷平衡)';
+        diagBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold';
+
+        const specificShift = (diagnostics.deltaArgHCl || 0) + (diagnostics.deltaArgGlu || 0);
+        const userShift = diagnostics.userCalShift || 0;
+        diagGrid.innerHTML = `
+          <div class="bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <div class="text-[10px] text-slate-400">pK<sub>a0</sub>(${res.tempC.toFixed(1)}°C)</div>
+            <div class="font-bold text-slate-700">${diagnostics.pKa0_His_T.toFixed(3)}</div>
+          </div>
+          <div class="bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <div class="text-[10px] text-slate-400">離子強度 -log(γ₁)</div>
+            <div class="font-bold text-bio-700">+${diagnostics.deltaIS.toFixed(3)}</div>
+          </div>
+          <div class="bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <div class="text-[10px] text-slate-400">Arg-HCl / Arg-Glu 效應</div>
+            <div class="font-bold text-indigo-700">+${specificShift.toFixed(3)}</div>
+          </div>
+          <div class="bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <div class="text-[10px] text-slate-400">多元醇 / 實測校準微調</div>
+            <div class="font-bold text-amber-700">${(diagnostics.deltaPolyol + userShift) >= 0 ? '+' : ''}${(diagnostics.deltaPolyol + userShift).toFixed(3)}</div>
+          </div>
+        `;
+
+        if (diagnostics.type === '17run_coupled') {
+          const H = Math.pow(10, -res.displayPh);
+          const Ka_Ac = Math.pow(10, -diagnostics.pKaAc_app);
+          const undissocPct = (H / (H + Ka_Ac)) * 100;
+          diagNote.innerHTML = `雙緩衝聯立求解：[H⁺] + [HisH⁺] = [OH⁻] + [AcO⁻] · pK<sub>a,app</sub>(Ac) = <b>${diagnostics.pKaAc_app.toFixed(3)}</b> · 在 pH ${res.displayPh.toFixed(2)} 下約有 <b>${undissocPct.toFixed(1)}%</b> 醋酸維持未解離 CH₃COOH 分子態。`;
+        } else {
+          diagNote.innerHTML = `21°C 精秤校準公式：pK<sub>a,app</sub> = pK<sub>a0</sub>(T) - log₁₀(γ₁) + 0.680·C<sub>ArgHCl(M)</sub> + 4.937·C<sub>Arg/Glu(M)</sub> + 0.0349·C<sub>Polyols(M)</sub> = <b>${diagnostics.pKaHis_app.toFixed(3)}</b>`;
+        }
+      } else {
+        // Spreadsheet Linear Calibration Model
+        diagBadge.textContent = 'Engine: 試算表基準參數 (Slope & Intercept)';
+        diagBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded bg-teal-100 text-teal-800 font-semibold';
+
+        const signTemp = diagnostics.deltaTemp >= 0 ? '+' : '';
+        const signExc = diagnostics.totalExcShift >= 0 ? '+' : '';
+
+        diagGrid.innerHTML = `
+          <div class="bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <div class="text-[10px] text-slate-400">基準截距 Intercept</div>
+            <div class="font-bold text-slate-700">${diagnostics.baseIntercept.toFixed(3)}</div>
+          </div>
+          <div class="bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <div class="text-[10px] text-slate-400">溫度修正 ΔT·(dpK<sub>a</sub>/dT)</div>
+            <div class="font-bold text-bio-700">${signTemp}${diagnostics.deltaTemp.toFixed(4)}</div>
+          </div>
+          <div class="bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <div class="text-[10px] text-slate-400">賦形劑係數總修正</div>
+            <div class="font-bold text-indigo-700">${signExc}${diagnostics.totalExcShift.toFixed(4)}</div>
+          </div>
+          <div class="bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <div class="text-[10px] text-slate-400">校正斜率 Slope</div>
+            <div class="font-bold text-amber-700">${diagnostics.slope.toFixed(3)}</div>
+          </div>
+        `;
+
+        diagNote.innerHTML = `試算表經驗校準公式：pH = pK<sub>a,app</sub> (${diagnostics.pKa_app.toFixed(3)}) + Slope (${diagnostics.slope}) × log₁₀([Base]/[Acid]) · 包含 Arg (${diagnostics.deltaArg.toFixed(4)})、Suc/Polyols (${diagnostics.deltaSuc.toFixed(4)})、Met (${diagnostics.deltaMet.toFixed(4)})、PS80 (${diagnostics.deltaPS80.toFixed(4)})、Glu (${diagnostics.deltaGlu.toFixed(4)}) 修正。`;
+      }
+    }
+
+    // =========================================================================
+    // 6. INITIALIZE MASTER TABLES & 17-RUN VALIDATION TABLE
+    // =========================================================================
+
+    function initDropdownAndMasterTables() {
+      // 1. Populate Buffer Dropdowns (Main & Calibration)
+      const bufOptionsHtml = BUFFER_SYSTEMS.map(b =>
+        `<option value="${b.id}">${b.name} — (${b.acidName} / ${b.baseName})</option>`
+      ).join('');
+      document.getElementById('select-buffer').innerHTML = bufOptionsHtml;
+      const calSysEl = document.getElementById('cal-sys');
+      if (calSysEl) calSysEl.innerHTML = bufOptionsHtml;
+
+      // Populate Calibration Excipient Dropdowns
+      const excOptionsHtml = '<option value="">無賦形劑</option>' + EXCIPIENTS_DB.map(e =>
+        `<option value="${e.id}">${e.name} (${e.unit})</option>`
+      ).join('');
+      const calEx1 = document.getElementById('cal-exc1-id');
+      const calEx2 = document.getElementById('cal-exc2-id');
+      if (calEx1) calEx1.innerHTML = excOptionsHtml;
+      if (calEx2) calEx2.innerHTML = excOptionsHtml;
+
+      // 2. Populate Master Buffer Table in DB View
+      const dbBufTbody = document.getElementById('db-buffers-tbody');
+      if (dbBufTbody) {
+        dbBufTbody.innerHTML = BUFFER_SYSTEMS.map(b => {
+          const calOff = state.calOffsets[b.id];
+          const calBadge = calOff
+            ? `<span class="ml-1 px-1.5 py-0.5 text-[10px] rounded bg-emerald-100 text-emerald-800">ΔpKa ${calOff.deltaPka >= 0 ? '+' : ''}${calOff.deltaPka.toFixed(3)}</span>`
+            : '';
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2.5 px-3 font-sans font-bold text-slate-900">${b.name}${calBadge}</td>
+              <td class="py-2.5 px-3 font-sans text-slate-600">${b.engineBadge}</td>
+              <td class="py-2.5 px-2.5 text-right">${b.pKa25}</td>
+              <td class="py-2.5 px-2.5 text-right">${b.dpKa_dT}</td>
+              <td class="py-2.5 px-3 font-sans text-slate-700">${b.acidName} <span class="font-mono text-slate-400">(${b.acidMW})</span></td>
+              <td class="py-2.5 px-3 font-sans text-slate-700">${b.baseName} <span class="font-mono text-slate-400">(${b.baseMW})</span></td>
+              <td class="py-2.5 px-2 text-right">${b.slope !== null ? b.slope : '—'}</td>
+              <td class="py-2.5 px-2 text-right">${b.intercept !== null ? b.intercept : '—'}</td>
+              <td class="py-2.5 px-2 text-right">${b.argFactor || 0}</td>
+              <td class="py-2.5 px-2 text-right">${b.sucFactor || 0}</td>
+              <td class="py-2.5 px-2 text-right text-[11px] text-slate-500">Met:${b.metFactor || 0} / PS80:${b.ps80Factor || 0} / Glu:${b.gluFactor || 0}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // 3. Populate Master Excipients Table in DB View
+      const dbExcTbody = document.getElementById('db-excipients-tbody');
+      if (dbExcTbody) {
+        dbExcTbody.innerHTML = EXCIPIENTS_DB.map((e, i) => `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-4 text-slate-400">${i + 1}</td>
+            <td class="py-2 px-4 font-sans font-bold text-slate-800">${e.name}</td>
+            <td class="py-2 px-4 text-right">${e.mw.toFixed(2)}</td>
+            <td class="py-2 px-4 font-sans text-slate-600">${e.desc}</td>
+            <td class="py-2 px-4">${e.unit}</td>
+            <td class="py-2 px-4 text-right">${e.density !== null ? e.density : '—'}</td>
+          </tr>
+        `).join('');
+      }
+
+      // 4. Populate Combined Verification Mini Table (3 Precision 21°C Runs + 17 Historical Runs)
+      const allRuns = [
+        ...state.calibrationPoints.map(p => ({ ...p, isCalib: true })),
+        ...HISTORICAL_DATA.map(h => ({ ...h, isCalib: false }))
+      ];
+
+      const histTbody = document.getElementById('history-tbody-mini');
+      histTbody.innerHTML = allRuns.map(run => {
+        const buf = getBufferObj(run.sys);
+        const acid_mM = ((run.acidW / buf.acidMW) / run.vol) * 1000;
+        const base_mM = ((run.baseW / buf.baseMW) / run.vol) * 1000;
+        const excSum = summarizeExcipients(run.exc);
+        const res = solveModeB_ActualConcs(buf, acid_mM, base_mM, run.temp || 25.0, excSum, true);
+        const err = res.predPh - run.pH;
+        const errColor = Math.abs(err) <= 0.03 ? 'text-emerald-600 font-bold' : (Math.abs(err) <= 0.06 ? 'text-brand-700' : 'text-amber-600');
+        const excText = run.exc.length > 0
+          ? run.exc.map(x => `${getExcipientObj(x.id).name} ${x.val}`).join(', ')
+          : '無賦形劑';
+        const rowHighlight = run.isCalib ? 'bg-indigo-50/40' : '';
+
+        return `
+          <tr class="${rowHighlight} hover:bg-slate-100/70 transition-colors">
+            <td class="py-2 px-2.5 text-slate-500 font-semibold">${run.isCalib ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px]">${run.id}</span>` : run.id}</td>
+            <td class="py-2 px-2 font-sans whitespace-nowrap">
+              <span class="font-semibold text-slate-800">${run.sys}</span>
+              <span class="text-[10px] font-mono text-slate-400 ml-1">${(run.temp || 25).toFixed(0)}°C</span>
+            </td>
+            <td class="py-2 px-2 font-sans text-slate-600 truncate max-w-[140px]" title="${excText}">${excText}</td>
+            <td class="py-2 px-2 text-right font-semibold text-slate-800">${run.pH.toFixed(3)}</td>
+            <td class="py-2 px-2 text-right ${errColor}">${res.predPh.toFixed(3)}</td>
+            <td class="py-2 px-2 text-right font-semibold text-emerald-800">${run.cond ? run.cond.toFixed(3) : '—'}</td>
+            <td class="py-2 px-2 text-right text-emerald-700">${res.predCond.toFixed(2)}</td>
+            <td class="py-2 px-2.5 text-center">
+              <button type="button" onclick="loadAnyRun('${run.id}')" class="px-2 py-0.5 rounded bg-brand-50 hover:bg-brand-100 text-brand-700 font-sans text-[11px] font-semibold border border-brand-200 transition">
+                載入
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function loadAnyRun(runId) {
+      const allRuns = [...state.calibrationPoints, ...HISTORICAL_DATA];
+      const run = allRuns.find(r => String(r.id) === String(runId));
+      if (!run) return;
+
+      state.stockMultiplier = 1;
+      [1, 5, 10].forEach(f => {
+        const btn = document.getElementById(`btn-stock-${f}`);
+        btn.className = f === 1
+          ? 'px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md bg-brand-600 text-white transition'
+          : 'px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md bg-slate-200 text-slate-700 hover:bg-slate-300 transition';
+      });
+
+      const tempVal = run.temp || 25.0;
+      document.getElementById('input-vol').value = run.vol;
+      document.getElementById('input-buf-conc').value = run.conc;
+      document.getElementById('input-temp').value = tempVal.toFixed(1);
+      document.getElementById('input-target-ph').value = run.pH.toFixed(3);
+      document.getElementById('slider-target-ph').value = run.pH;
+      document.getElementById('input-ref-target-ph').value = run.pH.toFixed(3);
+      document.getElementById('input-actual-acid').value = run.acidW;
+      document.getElementById('input-actual-base').value = run.baseW;
+
+      state.activeExcipients = run.exc.map(x => ({
+        uid: nextExcUid++,
+        id: x.id,
+        val: x.val
+      }));
+
+      renderExcipientRows();
+      onBufferChange(run.sys, true);
+      showToast(`已載入 #${run.id} (${run.sys}, ${tempVal.toFixed(1)}°C, pH ${run.pH.toFixed(3)})`);
+    }
+
+    function loadHistoricalRun(runId) {
+      const run = HISTORICAL_DATA.find(r => r.id === runId);
+      if (!run) return;
+
+      state.stockMultiplier = 1;
+      [1, 5, 10].forEach(f => {
+        const btn = document.getElementById(`btn-stock-${f}`);
+        btn.className = f === 1
+          ? 'px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md bg-brand-600 text-white transition'
+          : 'px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md bg-slate-200 text-slate-700 hover:bg-slate-300 transition';
+      });
+
+      document.getElementById('input-vol').value = run.vol;
+      document.getElementById('input-buf-conc').value = run.conc;
+      document.getElementById('input-temp').value = '25.0';
+      document.getElementById('input-target-ph').value = run.pH.toFixed(2);
+      document.getElementById('slider-target-ph').value = run.pH;
+      document.getElementById('input-ref-target-ph').value = run.pH.toFixed(2);
+      document.getElementById('input-actual-acid').value = run.acidW;
+      document.getElementById('input-actual-base').value = run.baseW;
+
+      state.activeExcipients = run.exc.map(x => ({
+        uid: nextExcUid++,
+        id: x.id,
+        val: x.val
+      }));
+
+      renderExcipientRows();
+      onBufferChange(run.sys, true);
+      showToast(`已載入第 #${run.id} 筆歷史配方 (${run.sys}, pH ${run.pH.toFixed(2)})`);
+    }
+
+    // =========================================================================
+    // 7. SOP EXCEL (.XLSX) EXPORT & TSV CLIPBOARD EXPORT
+    // =========================================================================
+
+    /**
+     * Build summary label matching Col A:B (rows r+1..r+5) in SOP Excel sheet:
+     * e.g. "35mM L-Histidine acetate, pH 5.5" or "14mM His/125mM Arginine/125mM Glutamic acid, pH 6.0"
+     */
+    function buildSummaryLabel(res) {
+      const shortBuf = res.buf.name === 'His/HCl' ? 'His' : res.buf.name;
+      const parts = [`${Number(res.totalBuf_mM.toFixed(2))}mM ${shortBuf}`];
+      const excRows = res.rows.slice(2);
+      excRows.forEach(ex => {
+        if (ex.isSurfactant) {
+          parts.push(`${ex.concDisplay} ${ex.name}`);
+        } else {
+          parts.push(`${Number(ex.mM_val.toFixed(2))}mM ${ex.name}`);
+        }
+      });
+      return `${parts.join('/')}, pH ${res.displayPh.toFixed(1)}`;
+    }
+
+    function addCurrentToBatch() {
+      if (!state.lastResult) return;
+      const snapshot = JSON.parse(JSON.stringify(state.lastResult));
+      snapshot.uid = Date.now() + Math.random();
+      snapshot.summaryLabel = buildSummaryLabel(snapshot);
+      state.batchRecipes.push(snapshot);
+      renderBatchQueue();
+      showToast(`已加入批次清單：「${snapshot.summaryLabel}」`);
+    }
+
+    function removeFromBatch(uid) {
+      state.batchRecipes = state.batchRecipes.filter(b => b.uid !== uid);
+      renderBatchQueue();
+    }
+
+    function clearBatchQueue() {
+      state.batchRecipes = [];
+      renderBatchQueue();
+      showToast('已清空批次配製清單');
+    }
+
+    function renderBatchQueue() {
+      const count = state.batchRecipes.length;
+      document.getElementById('batch-count-badge').textContent = count;
+      document.getElementById('batch-btn-count').textContent = count;
+      const panel = document.getElementById('batch-queue-panel');
+      const pills = document.getElementById('batch-pills-container');
+
+      if (count === 0) {
+        panel.classList.add('hidden');
+        return;
+      }
+      panel.classList.remove('hidden');
+      pills.innerHTML = state.batchRecipes.map((b, idx) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-[11px] font-mono text-slate-800 shadow-xs">
+          <b class="text-emerald-700">#${idx + 1}</b>
+          <span>${b.summaryLabel} (${b.vol_L.toFixed(2)}L)</span>
+          <button type="button" onclick="removeFromBatch(${b.uid})" class="text-slate-400 hover:text-rose-600 font-bold ml-0.5">×</button>
+        </span>
+      `).join('');
+    }
+
+    /**
+     * Export formatted .xlsx matching user's exact SOP Excel template (image_8e79c7.png)
+     * @param {boolean} useBatch - If true, exports all recipes in batchRecipes; otherwise exports current recipe.
+     */
+    async function exportSOPExcel(useBatch = false) {
+      if (typeof ExcelJS === 'undefined') {
+        showToast('ExcelJS 函式庫尚未載入完成，請稍後再試', 'warn');
+        return;
+      }
+
+      const recipesToExport = useBatch && state.batchRecipes.length > 0
+        ? state.batchRecipes
+        : (state.lastResult ? [{ ...state.lastResult, summaryLabel: buildSummaryLabel(state.lastResult) }] : []);
+
+      if (recipesToExport.length === 0) {
+        showToast('沒有可匯出的配方資料', 'warn');
+        return;
+      }
+
+      const wb = new ExcelJS.Workbook();
+      wb.creator = 'Biopharma Formulation Calculator';
+      wb.created = new Date();
+
+      const ws = wb.addWorksheet('Buffer Prep Sheet', {
+        views: [{ showGridLines: true }]
+      });
+
+      // Exact Column Widths (Cols A to S = 19 columns)
+      ws.columns = [
+        { key: 'A', width: 15 }, // experimental temperature / summary
+        { key: 'B', width: 8 },  // temp value / summary
+        { key: 'C', width: 14 }, // buffer system / excipient
+        { key: 'D', width: 12 }, // buffer name / "pH"
+        { key: 'E', width: 12 }, // buffer name / pH value
+        { key: 'F', width: 25 }, // Material name
+        { key: 'G', width: 16 }, // buffer conc.(mM)
+        { key: 'H', width: 17 }, // buffer conc.(mg/mL)
+        { key: 'I', width: 16 }, // Prep. Buffer Vol. (L)
+        { key: 'J', width: 15 }, // Mfg.
+        { key: 'K', width: 15 }, // Cat. No.
+        { key: 'L', width: 15 }, // Lot
+        { key: 'M', width: 10 }, // MW
+        { key: 'N', width: 14 }, // Base Qty (mg/mL)
+        { key: 'O', width: 11 }, // mM
+        { key: 'P', width: 15 }, // Qty needed (g)
+        { key: 'Q', width: 15 }, // Weighing (g)
+        { key: 'R', width: 12 }, // Prep. pH
+        { key: 'S', width: 15 }  // Cond. (mS/cm)
+      ];
+
+      // Border styles matching SOP sheet
+      const thinSide = { style: 'thin', color: { argb: 'FF000000' } };
+      const medSide = { style: 'medium', color: { argb: 'FF000000' } };
+      const doubleSide = { style: 'double', color: { argb: 'FF000000' } };
+      const hairlineGray = { style: 'thin', color: { argb: 'FFD9D9D9' } };
+
+      const fontHeader = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF000000' } };
+      const fontRegular = { name: 'Times New Roman', size: 10, bold: false, color: { argb: 'FF000000' } };
+      const fontBold = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF000000' } };
+
+      // ROW 1: Master Header Row
+      const headerRow = ws.getRow(1);
+      headerRow.height = 26;
+      ws.mergeCells('A1:E1');
+      ws.getCell('A1').value = 'Buffer information';
+      ws.getCell('F1').value = 'Material name';
+      ws.getCell('G1').value = 'buffer conc.(mM)';
+      ws.getCell('H1').value = 'buffer conc.(mg/mL)';
+      ws.getCell('I1').value = 'Prep. Buffer Vol.\n(L)';
+      ws.getCell('J1').value = 'Mfg.';
+      ws.getCell('K1').value = 'Cat. No.';
+      ws.getCell('L1').value = 'Lot';
+      ws.getCell('M1').value = 'MW';
+      ws.getCell('N1').value = 'Base Qty\n(mg/mL)';
+      ws.getCell('O1').value = 'mM';
+      ws.getCell('P1').value = 'Qty needed\n(g)';
+      ws.getCell('Q1').value = 'Weighing  (g)';
+      ws.getCell('R1').value = 'Prep. pH';
+      ws.getCell('S1').value = 'Cond. (mS/cm)';
+
+      for (let c = 1; c <= 19; c++) {
+        const cell = headerRow.getCell(c);
+        cell.font = fontHeader;
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = {
+          top: medSide,
+          bottom: doubleSide,
+          left: (c === 1 || c === 6 || c === 7 || c === 8 || c === 9 || c === 10 || c === 13 || c === 17) ? medSide : thinSide,
+          right: (c === 5 || c === 6 || c === 8 || c === 9 || c === 12 || c === 16 || c === 19) ? medSide : thinSide
+        };
+      }
+
+      // Render Each Recipe as a 6-Row Block
+      let currentRow = 2;
+
+      recipesToExport.forEach(rec => {
+        const r = currentRow; // Start row of this 6-row block (r .. r+5)
+
+        // Set row heights
+        for (let offset = 0; offset < 6; offset++) {
+          ws.getRow(r + offset).height = 21;
+        }
+
+        // Merges inside the 6-row block matching image_8e79c7.png
+        ws.mergeCells(`A${r+1}:B${r+5}`); // Summary label block
+        ws.mergeCells(`C${r}:C${r+1}`);     // "buffer system"
+        ws.mergeCells(`C${r+2}:C${r+5}`);   // "excipient"
+        ws.mergeCells(`D${r}:E${r}`);       // Buffer system name (e.g. L-Histidine acetate)
+        ws.mergeCells(`G${r}:G${r+1}`);     // buffer conc.(mM)
+        ws.mergeCells(`H${r}:H${r+1}`);     // buffer conc.(mg/mL)
+        ws.mergeCells(`I${r}:I${r+5}`);     // Prep. Buffer Vol. (L) across all 6 rows
+        for (let k = 0; k < 4; k++) {
+          ws.mergeCells(`D${r+2+k}:E${r+2+k}`); // Blank merged D:E on excipient rows
+        }
+
+        // Populate Block Metadata (Cols A–E, G–I)
+        ws.getCell(`A${r}`).value = 'experimental\ntempertaure';
+        ws.getCell(`B${r}`).value = Number(rec.tempC.toFixed(2));
+        ws.getCell(`B${r}`).numFmt = '0.00';
+
+        ws.getCell(`A${r+1}`).value = rec.summaryLabel;
+        ws.getCell(`C${r}`).value = 'buffer system';
+        ws.getCell(`C${r+2}`).value = 'excipient';
+
+        ws.getCell(`D${r}`).value = rec.buf.name;
+        ws.getCell(`D${r+1}`).value = 'pH';
+        ws.getCell(`E${r+1}`).value = Number(rec.displayPh.toFixed(2));
+        ws.getCell(`E${r+1}`).numFmt = '0.00';
+
+        ws.getCell(`G${r}`).value = Number(rec.totalBuf_mM.toFixed(2));
+        ws.getCell(`G${r}`).numFmt = '0.00';
+
+        ws.getCell(`I${r}`).value = Number(rec.vol_L.toFixed(2));
+        ws.getCell(`I${r}`).numFmt = '0.00';
+
+        // Reference predicted conductivity (mS/cm) in Col S (Cond. (mS/cm))
+        if (typeof rec.predCond === 'number') {
+          ws.getCell(`S${r}`).value = Number(rec.predCond.toFixed(2));
+          ws.getCell(`S${r}`).numFmt = '0.00';
+        }
+
+        // Populate 6 Component Rows: [0]=Acid, [1]=Base, [2..5]=Up to 4 Excipients
+        const acidRow = rec.rows[0];
+        const baseRow = rec.rows[1];
+        const excList = rec.rows.slice(2, 6);
+
+        const slotComponents = [acidRow, baseRow, excList[0] || null, excList[1] || null, excList[2] || null, excList[3] || null];
+
+        slotComponents.forEach((comp, idx) => {
+          const rr = r + idx;
+          if (comp) {
+            ws.getCell(`F${rr}`).value = comp.name;
+
+            // Excipient concentrations in Col G (mM) and Col H (mg/mL if surfactant)
+            if (idx >= 2) {
+              ws.getCell(`G${rr}`).value = Number(comp.mM_val.toFixed(2));
+              ws.getCell(`G${rr}`).numFmt = '0.00';
+              if (comp.isSurfactant) {
+                ws.getCell(`H${rr}`).value = Number(comp.mgPerMl.toFixed(2));
+                ws.getCell(`H${rr}`).numFmt = '0.00';
+              }
+            }
+
+            ws.getCell(`M${rr}`).value = Number(comp.mwNum);
+            ws.getCell(`M${rr}`).numFmt = '0.00';
+
+            // Dynamic Excel formula for Base Qty (mg/mL) = MW * mM / 1000
+            ws.getCell(`N${rr}`).value = {
+              formula: `M${rr}*O${rr}/1000`,
+              result: Number(comp.mgPerMl.toFixed(2))
+            };
+            ws.getCell(`N${rr}`).numFmt = '0.00';
+
+            ws.getCell(`O${rr}`).value = Number(comp.mM_val.toFixed(2));
+            ws.getCell(`O${rr}`).numFmt = '0.00';
+
+            // Dynamic Excel formula for Qty needed (g) = Base Qty (mg/mL) * Prep. Buffer Vol. (L)
+            const gFmt = comp.grams < 10 ? '0.000 "g"' : '0.00 "g"';
+            ws.getCell(`P${rr}`).value = {
+              formula: `N${rr}*$I$${r}`,
+              result: Number(comp.grams.toFixed(3))
+            };
+            ws.getCell(`P${rr}`).numFmt = gFmt;
+          } else {
+            // Empty excipient slot matches screenshot: MW=0, Base Qty=0.00, mM=0.00, Qty needed blank
+            ws.getCell(`M${rr}`).value = 0;
+            ws.getCell(`M${rr}`).numFmt = '0';
+            ws.getCell(`N${rr}`).value = { formula: `M${rr}*O${rr}/1000`, result: 0 };
+            ws.getCell(`N${rr}`).numFmt = '0.00';
+            ws.getCell(`O${rr}`).value = 0;
+            ws.getCell(`O${rr}`).numFmt = '0.00';
+          }
+        });
+
+        // Apply Fonts, Alignments, and Borders across all 6 rows × 19 columns
+        for (let offset = 0; offset < 6; offset++) {
+          const rr = r + offset;
+          const isTopOfBlock = offset === 0;
+          const isBottomOfBlock = offset === 5;
+
+          for (let c = 1; c <= 19; c++) {
+            const cell = ws.getCell(rr, c);
+            cell.font = (c === 9) ? fontBold : fontRegular;
+
+            // Alignments
+            if (c >= 13 && c <= 16) {
+              cell.alignment = { vertical: 'middle', horizontal: 'right', wrapText: true };
+            } else {
+              cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+            }
+
+            // Determine cell borders
+            let topBorder = thinSide;
+            let bottomBorder = thinSide;
+            let leftBorder = thinSide;
+            let rightBorder = thinSide;
+
+            // Block top and bottom double borders
+            if (isTopOfBlock) topBorder = doubleSide;
+            if (isBottomOfBlock) bottomBorder = doubleSide;
+
+            // Subtle interior gridlines for empty excipient D:E and J:L and Q:S
+            if (offset >= 2 && (c === 4 || c === 5)) {
+              if (!isBottomOfBlock) bottomBorder = hairlineGray;
+              if (offset > 2) topBorder = hairlineGray;
+            }
+            if (c >= 10 && c <= 12) {
+              if (!isBottomOfBlock) bottomBorder = hairlineGray;
+              if (!isTopOfBlock) topBorder = hairlineGray;
+            }
+            if (c >= 17 && c <= 19) {
+              if (!isBottomOfBlock) bottomBorder = hairlineGray;
+              if (!isTopOfBlock) topBorder = hairlineGray;
+            }
+
+            // Vertical section dividers matching image_8e79c7.png
+            if (c === 1 || c === 3 || c === 6 || c === 7 || c === 9 || c === 10 || c === 13 || c === 17) {
+              leftBorder = medSide;
+            }
+            if (c === 2 || c === 5 || c === 6 || c === 8 || c === 9 || c === 12 || c === 16 || c === 19) {
+              rightBorder = medSide;
+            }
+
+            cell.border = {
+              top: topBorder,
+              bottom: bottomBorder,
+              left: leftBorder,
+              right: rightBorder
+            };
+          }
+        }
+
+        currentRow += 6;
+      });
+
+      // Write buffer & trigger browser download
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const timestamp = new Date().toISOString().slice(0, 10);
+      const fileName = useBatch && state.batchRecipes.length > 0
+        ? `Buffer_Prep_Batch_${state.batchRecipes.length}Recipes_${timestamp}.xlsx`
+        : `Buffer_Prep_${recipesToExport[0].buf.name.replace(/[^a-zA-Z0-9]/g, '_')}_pH${recipesToExport[0].displayPh.toFixed(1)}_${timestamp}.xlsx`;
+
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast(`已成功下載 SOP Excel 檔案：${fileName}`);
+    }
+
+    function copyRecipeTSV() {
+      if (!state.lastResult) return;
+      const r = state.lastResult;
+
+      // Format matching user's original Excel logbook columns
+      const headers = [
+        'Buffer System', 'Acid Name', 'Acid MW', 'Base Name', 'Base MW',
+        'Prep. Buffer Vol. (L)', 'Buffer Conc. (mM)', 'Acid Weight (g)', 'Base Weight (g)',
+        'Excipient-1', 'Excipient-1 Conc.', 'Excipient-1 Weight (g)',
+        'Excipient-2', 'Excipient-2 Conc.', 'Excipient-2 Weight (g)',
+        'Excipient-3', 'Excipient-3 Conc.', 'Excipient-3 Weight (g)',
+        'Temp (°C)', 'Apparent pKa', 'Est. Osmolality (mOsm)', 'Target/Pred pH'
+      ];
+
+      const excRows = r.rows.slice(2); // rows after Acid and Base
+      const excCols = [];
+      for (let i = 0; i < 3; i++) {
+        if (excRows[i]) {
+          excCols.push(excRows[i].name, excRows[i].concDisplay, excRows[i].grams.toFixed(4));
+        } else {
+          excCols.push('', '', '');
+        }
+      }
+
+      const dataRow = [
+        r.buf.name,
+        r.buf.acidName,
+        r.buf.acidMW,
+        r.buf.baseName,
+        r.buf.baseMW,
+        r.vol_L.toFixed(3),
+        r.totalBuf_mM.toFixed(2),
+        r.rows[0].grams.toFixed(4),
+        r.rows[1].grams.toFixed(4),
+        ...excCols,
+        r.tempC.toFixed(1),
+        r.pKa_app.toFixed(3),
+        Math.round(r.totalOsm),
+        r.displayPh.toFixed(2)
+      ];
+
+      const tsvText = headers.join('\t') + '\n' + dataRow.join('\t');
+
+      const ta = document.createElement('textarea');
+      ta.value = tsvText;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製 Excel 紀錄格式 (TSV)！可直接貼入您的實驗紀錄表');
+      } catch (err) {
+        showToast('複製失敗，請手動選取表格複製', 'warn');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // Initialize Application
+    window.addEventListener('DOMContentLoaded', () => {
+      recomputeCalibrationOffsets();
+      initDropdownAndMasterTables();
+      renderExcipientRows();
+      onBufferChange('His/HCl', false);
+    });
+  </script>
+</body>
+</html>
